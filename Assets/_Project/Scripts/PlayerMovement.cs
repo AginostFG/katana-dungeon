@@ -24,6 +24,7 @@ public class PlayerMovement : MonoBehaviour
     private Transform cameraTransform;
     private Animator animator;
     private PlayerCombat playerCombat;
+    private PlayerParry playerParry;
     private InputAction moveAction;
     private InputAction dashAction;
 
@@ -38,6 +39,7 @@ public class PlayerMovement : MonoBehaviour
         cameraTransform = Camera.main.transform;
         animator = GetComponentInChildren<Animator>();
         playerCombat = GetComponent<PlayerCombat>();
+        playerParry = GetComponent<PlayerParry>();
         moveAction = InputSystem.actions?.FindAction("Move");
 
         dashAction = new InputAction("Dash", InputActionType.Button);
@@ -94,6 +96,10 @@ public class PlayerMovement : MonoBehaviour
             if (dashTimer <= 0f)
                 EndDash();
         }
+        else if (playerParry != null && playerParry.IsInParryStance)
+        {
+            horizontalVelocity = Vector3.zero;
+        }
         else if (playerCombat != null && playerCombat.IsAttacking)
         {
             horizontalVelocity = playerCombat.AttackMoveVelocity;
@@ -119,7 +125,8 @@ public class PlayerMovement : MonoBehaviour
 
         if (animator != null)
         {
-            float animSpeed = IsDashing ? 1f : moveDir.magnitude;
+            bool lockedInParry = playerParry != null && playerParry.IsInParryStance;
+            float animSpeed = IsDashing ? 1f : (lockedInParry ? 0f : moveDir.magnitude);
             animator.SetFloat(SpeedHash, animSpeed);
         }
     }
@@ -152,6 +159,11 @@ public class PlayerMovement : MonoBehaviour
         if (playerCombat != null && playerCombat.IsAttacking)
         {
             playerCombat.CancelAttack();
+        }
+
+        if (playerParry != null && playerParry.IsInParryStance)
+        {
+            playerParry.CancelParry();
         }
 
         dashDirection = moveDir.sqrMagnitude > 0.01f ? moveDir.normalized : transform.forward;

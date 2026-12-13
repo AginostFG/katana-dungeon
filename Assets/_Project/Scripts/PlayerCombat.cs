@@ -57,21 +57,35 @@ public class PlayerCombat : MonoBehaviour
         }
     };
 
+    [Header("Contraataque (Riposte tras Parry)")]
+    [SerializeField] private AttackData counterAttack = new AttackData
+    {
+        stateName = "Great Sword Slash2",
+        damage = 45f,
+        lungeSpeed = 9.0f,
+        lungeDuration = 0.22f,
+        transitionDuration = 0.04f,
+        hitboxType = AttackHitboxType.Weapon
+    };
+
     [Header("Timing y Cancelacion")]
     [SerializeField] private float inputBufferTime = 0.25f;
     [SerializeField] private string dashCancelStateName = "Great Sword Run";
     [SerializeField] private float dashCancelBlendDuration = 0.08f;
 
     public bool IsAttacking { get; private set; }
+    public bool IsCounterAttacking { get; private set; }
     public Vector3 AttackMoveVelocity { get; private set; }
     public int CurrentComboStep => currentComboIndex + 1;
 
     private Animator animator;
     private PlayerMovement playerMovement;
+    private PlayerParry playerParry;
     private InputAction attackAction;
 
     private int dashCancelStateHash;
     private int currentComboIndex = -1;
+    private AttackData activeAttackData;
     private int currentAttackStateHash;
     private bool canAcceptCombo;
     private float attackBufferTimer;
@@ -86,6 +100,7 @@ public class PlayerCombat : MonoBehaviour
     {
         animator = GetComponentInChildren<Animator>();
         playerMovement = GetComponent<PlayerMovement>();
+        playerParry = GetComponent<PlayerParry>();
         dashCancelStateHash = Animator.StringToHash(dashCancelStateName);
 
         attackAction = new InputAction("Attack", InputActionType.Button);
@@ -152,12 +167,23 @@ public class PlayerCombat : MonoBehaviour
         if (playerMovement != null && playerMovement.IsDashing)
             return;
 
+        if (playerParry != null && playerParry.IsInParryStance)
+            return;
+
         if (!IsAttacking)
         {
             attackBufferTimer = 0f;
-            StartAttack(0);
+
+            if (playerParry != null && playerParry.ConsumeCounter(out Transform parriedTarget))
+            {
+                StartCounterAttack(parriedTarget);
+            }
+            else
+            {
+                StartAttack(0);
+            }
         }
-        else if (canAcceptCombo && currentComboIndex + 1 < comboAttacks.Length)
+        else if (!IsCounterAttacking && canAcceptCombo && currentComboIndex + 1 < comboAttacks.Length)
         {
             attackBufferTimer = 0f;
             StartAttack(currentComboIndex + 1);
@@ -189,9 +215,10 @@ public class PlayerCombat : MonoBehaviour
     {
         DisableAllHitboxes();
 
+        IsCounterAttacking = false;
         currentComboIndex = comboIndex;
-        AttackData attack = comboAttacks[comboIndex];
-        currentAttackStateHash = Animator.StringToHash(attack.stateName);
+        activeAttackData = comboAttacks[comboIndex];
+        currentAttackStateHash = Animator.StringToHash(activeAttackData.stateName);
 
         IsAttacking = true;
         canAcceptCombo = false;
@@ -208,11 +235,52 @@ public class PlayerCombat : MonoBehaviour
         }
 
         lungeDirection = transform.forward;
-        currentLungeSpeed = attack.lungeSpeed;
-        currentLungeDuration = attack.lungeDuration;
-        lungeTimer = attack.lungeDuration;
+        currentLungeSpeed = activeAttackData.lungeSpeed;
+        currentLungeDuration = activeAttackData.lungeDuration;
+        lungeTimer = activeAttackData.lungeDuration;
 
-        animator.CrossFadeInFixedTime(currentAttackStateHash, attack.transitionDuration, 0, 0f);
+        animator.CrossFadeInFixedTime(currentAttackStateHash, activeAttackData.transitionDuration, 0, 0f);
+    }
+
+    private void StartCounterAttack(Transform parriedTarget)
+    {
+        DisableAllHitboxes();
+
+        IsCounterAttacking = true;
+        currentComboIndex = -1;
+        activeAttackData = counterAttack;
+        currentAttackStateHash = Animator.StringToHash(activeAttackData.stateName);
+
+        IsAttacking = true;
+        canAcceptCombo = false;
+        attackElapsedTime = 0f;
+
+        // Orientar automaticamente hacia el enemigo aturdido para que el Riposte siempre conecte limpio
+        if (parriedTarget != null)
+        {
+            Vector3 toTarget = parriedTarget.position - transform.position;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude > 0.001f)
+            {
+                transform.rotation = Quaternion.LookRotation(toTarget.normalized);
+            }
+        }
+        else if (playerMovement != null)
+        {
+            Vector3 desiredDir = playerMovement.GetMoveInputDirection();
+            if (desiredDir.sqrMagnitude > 0.01f)
+            {
+                transform.rotation = Quaternion.LookRotation(desiredDir.normalized);
+            }
+        }
+
+        lungeDirection = transform.forward;
+        currentLungeSpeed = activeAttackData.lungeSpeed;
+        currentLungeDuration = activeAttackData.lungeDuration;
+        lungeTimer = activeAttackData.lungeDuration;
+
+        animator.CrossFadeInFixedTime(currentAttackStateHash, activeAttackData.transitionDuration, 0, 0f);
+        Debug.Log($"[PlayerCombat] ¡CONTRAATAQUE (Riposte) desatado! Daño: {activeAttackData.damage:0}", this);
     }
 
     /// <summary>
@@ -235,15 +303,18 @@ public class PlayerCombat : MonoBehaviour
 
     public void OnEnableHitboxEvent()
     {
-        if (!IsAttacking || IsTransitioningIntoCurrentAttack() || currentComboIndex < 0 || currentComboIndex >= comboAttacks.Length)
+        if (!IsAttacking || IsTransitioningIntoCurrentAttack())
             return;
 
-        AttackData attack = comboAttacks[currentComboIndex];
-        WeaponHitbox activeHitbox = ResolveHitbox(attack.hitboxType);
+        if (!IsCounterAttacking && (currentComboIndex < 0 || currentComboIndex >= comboAttacks.Length))
+            return;
+
+        WeaponHitbox activeHitbox = ResolveHitbox(activeAttackData.hitboxType);
 
         if (activeHitbox != null)
         {
-            activeHitbox.EnableHitbox(attack.damage, gameObject, CurrentComboStep);
+            int step = IsCounterAttacking ? 0 : CurrentComboStep;
+            activeHitbox.EnableHitbox(activeAttackData.damage, gameObject, step, IsCounterAttacking);
         }
         else
         {
@@ -282,6 +353,7 @@ public class PlayerCombat : MonoBehaviour
     {
         DisableAllHitboxes();
         IsAttacking = false;
+        IsCounterAttacking = false;
         canAcceptCombo = false;
         currentComboIndex = -1;
         currentAttackStateHash = 0;
@@ -344,6 +416,19 @@ public class PlayerCombat : MonoBehaviour
             {
                 Debug.LogWarning(
                     $"[PlayerCombat] El estado '{comboAttacks[i].stateName}' (golpe #{i + 1}) " +
+                    "no existe en Base Layer del Animator Controller.",
+                    this
+                );
+            }
+        }
+
+        if (!string.IsNullOrEmpty(counterAttack.stateName))
+        {
+            int counterHash = Animator.StringToHash(counterAttack.stateName);
+            if (!animator.HasState(0, counterHash))
+            {
+                Debug.LogWarning(
+                    $"[PlayerCombat] El estado de contraataque '{counterAttack.stateName}' " +
                     "no existe en Base Layer del Animator Controller.",
                     this
                 );

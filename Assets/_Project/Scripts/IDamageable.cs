@@ -7,14 +7,22 @@ public struct DamageInfo
     public Vector3 hitDirection;
     public GameObject attacker;
     public int comboStep;
+    public bool isCounterAttack;
 
-    public DamageInfo(float amount, Vector3 hitPoint, Vector3 hitDirection, GameObject attacker, int comboStep = 1)
+    public DamageInfo(
+        float amount,
+        Vector3 hitPoint,
+        Vector3 hitDirection,
+        GameObject attacker,
+        int comboStep = 1,
+        bool isCounterAttack = false)
     {
         this.amount = amount;
         this.hitPoint = hitPoint;
         this.hitDirection = hitDirection;
         this.attacker = attacker;
         this.comboStep = comboStep;
+        this.isCounterAttack = isCounterAttack;
     }
 }
 

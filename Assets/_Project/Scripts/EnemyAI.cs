@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -28,7 +29,9 @@ public class EnemyAI : MonoBehaviour
     [SerializeField] private float telegraphDuration = 0.55f;
     [SerializeField] private float recoverDuration = 0.85f;
     [SerializeField] private float hitStaggerDuration = 0.38f;
+    [SerializeField] private float counterHitStaggerDuration = 0.65f;
     [SerializeField] private GameObject telegraphIndicator;
+    [SerializeField] private GameObject staggerIndicator;
 
     [Header("Estados del Animator (AC_Enemy)")]
     [SerializeField] private string idleStateName = "Idle";
@@ -39,6 +42,9 @@ public class EnemyAI : MonoBehaviour
     public EnemyState CurrentState => currentState;
     public bool IsTelegraphing => currentState == EnemyState.Telegraph;
     public bool IsAttacking => currentState == EnemyState.Attack;
+    public bool IsParryStaggered { get; private set; }
+
+    public event Action<float> OnParryStaggered;
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
@@ -74,6 +80,7 @@ public class EnemyAI : MonoBehaviour
         }
 
         SetTelegraphVisual(false);
+        SetStaggerVisual(false);
         DisableHitbox();
     }
 
@@ -103,6 +110,7 @@ public class EnemyAI : MonoBehaviour
 
         DisableHitbox();
         SetTelegraphVisual(false);
+        SetStaggerVisual(false);
     }
 
     private void Update()
@@ -223,9 +231,17 @@ public class EnemyAI : MonoBehaviour
         StopMovement();
         SetAnimatorSpeed(0f);
 
+        if (IsParryStaggered && staggerIndicator != null)
+        {
+            float pulse = 1f + 0.2f * Mathf.Sin(Time.time * 18f);
+            staggerIndicator.transform.localScale = Vector3.one * (0.26f * pulse);
+        }
+
         stateTimer -= Time.deltaTime;
         if (stateTimer <= 0f)
         {
+            IsParryStaggered = false;
+            SetStaggerVisual(false);
             EnterState(EnemyState.Chase);
         }
     }
@@ -237,6 +253,11 @@ public class EnemyAI : MonoBehaviour
 
         DisableHitbox();
         SetTelegraphVisual(false);
+        if (nextState != EnemyState.Staggered)
+        {
+            IsParryStaggered = false;
+            SetStaggerVisual(false);
+        }
         currentState = nextState;
 
         switch (nextState)
@@ -293,7 +314,7 @@ public class EnemyAI : MonoBehaviour
     }
 
     /// <summary>
-    /// Aturde al enemigo durante una duracion especifica (usado al recibir golpe y listo para el Parry del Paso 7).
+    /// Aturde al enemigo durante una duracion especifica (al recibir golpe normal).
     /// </summary>
     public void ApplyStagger(float duration)
     {
@@ -304,10 +325,42 @@ public class EnemyAI : MonoBehaviour
         EnterState(EnemyState.Staggered);
     }
 
+    /// <summary>
+    /// Aturde al enemigo tras un Parry perfecto: corta inmediatamente su ataque y lo deja expuesto a Contraataque.
+    /// </summary>
+    public void ApplyParryStagger(float duration)
+    {
+        if (currentState == EnemyState.Dead)
+            return;
+
+        DisableHitbox();
+        IsParryStaggered = true;
+        stateTimer = Mathf.Max(0.25f, duration);
+        EnterState(EnemyState.Staggered);
+        SetStaggerVisual(true);
+        OnParryStaggered?.Invoke(stateTimer);
+    }
+
     private void HandleDamaged(DamageInfo damageInfo)
     {
         if (enemyHealth != null && enemyHealth.IsDead)
             return;
+
+        if (damageInfo.isCounterAttack)
+        {
+            IsParryStaggered = false;
+            SetStaggerVisual(false);
+            ApplyStagger(counterHitStaggerDuration);
+            return;
+        }
+
+        // Si ya esta aturdido por Parry, un golpe normal no acorta el tiempo restante de aturdimiento
+        if (currentState == EnemyState.Staggered && IsParryStaggered)
+        {
+            stateTimer = Mathf.Max(stateTimer, hitStaggerDuration);
+            CrossFadeIfExists(impactStateHash, 0.05f);
+            return;
+        }
 
         ApplyStagger(hitStaggerDuration);
     }
@@ -349,6 +402,12 @@ public class EnemyAI : MonoBehaviour
     {
         if (telegraphIndicator != null)
             telegraphIndicator.SetActive(active);
+    }
+
+    private void SetStaggerVisual(bool active)
+    {
+        if (staggerIndicator != null)
+            staggerIndicator.SetActive(active);
     }
 
     private bool CanUseNavMesh => agent != null && agent.enabled && agent.isOnNavMesh;

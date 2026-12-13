@@ -1,0 +1,394 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+public class PlayerParry : MonoBehaviour
+{
+    [Header("Ventanas de Parry (Segundos)")]
+    [Tooltip("Ventana activa al pulsar Clic Derecho durante la cual cualquier golpe entrante es desviado.")]
+    [SerializeField] private float parryWindowDuration = 0.28f;
+    [Tooltip("Breve recuperacion si fallas el timing del parry (evita spam sin riesgo).")]
+    [SerializeField] private float parryRecoveryDuration = 0.22f;
+    [Tooltip("Tiempo de espera entre intentos fallidos. Se reinicia a 0 cuando haces un Parry perfecto.")]
+    [SerializeField] private float parryCooldown = 0.45f;
+    [Tooltip("Gracia breve de invulnerabilidad justo tras un Parry exitoso para evitar golpes residuales.")]
+    [SerializeField] private float postParryInvulnerability = 0.28f;
+    [Tooltip("Permite cancelar un ataque en curso con Clic Derecho para hacer Parry (estilo Sekiro).")]
+    [SerializeField] private bool canParryCancelAttack = true;
+
+    [Header("Direccion (Opcional)")]
+    [Tooltip("Si esta activo, exige mirar razonablemente hacia el atacante para que el parry cuente.")]
+    [SerializeField] private bool requireFacingAttacker = false;
+    [SerializeField] private float maxParryAngle = 140f;
+
+    [Header("Stagger y Contraataque")]
+    [Tooltip("Segundos que el enemigo queda aturdido y expuesto tras recibir un Parry.")]
+    [SerializeField] private float parryStaggerDuration = 2.2f;
+    [Tooltip("Tiempo disponible tras el Parry para pulsar Clic Izquierdo y lanzar un Contraataque potenciado.")]
+    [SerializeField] private float counterWindowDuration = 1.8f;
+
+    [Header("Animacion Opcional (AC_Player)")]
+    [Tooltip("Estado opcional en AC_Player (ej. 'Great Sword Blocking'). Si no existe, el parry sigue funcionando igual.")]
+    [SerializeField] private string parryStateName = "Great Sword Blocking";
+    [SerializeField] private float parryBlendDuration = 0.05f;
+    [SerializeField] private string parryExitStateName = "Great Sword Idle";
+    [SerializeField] private float parryExitBlendDuration = 0.10f;
+
+    [Header("Feedback Visual (Listo para mejorar en Paso 8)")]
+    [SerializeField] private Color parryStanceTint = new Color(0.30f, 0.88f, 1.0f);
+    [SerializeField] private Color parrySuccessFlashColor = new Color(1.0f, 0.88f, 0.22f);
+    [SerializeField] private float parrySuccessFlashDuration = 0.24f;
+    [Tooltip("Indicador visual opcional que brilla durante la ventana activa del parry.")]
+    [SerializeField] private GameObject parryIndicator;
+
+    public bool IsParryWindowActive => parryWindowTimer > 0f;
+    public bool IsInParryRecovery => parryRecoveryTimer > 0f;
+    public bool IsInParryStance => IsParryWindowActive || IsInParryRecovery;
+    public bool IsPostParryInvulnerable => postParryInvulnTimer > 0f;
+    public bool HasCounterReady => counterWindowTimer > 0f;
+    public Transform LastParriedTarget => lastParriedTarget;
+
+    // Eventos listos para Paso 8 (Hitstop, chispas, camara, audio) y Paso 9 (UI)
+    public event Action OnParryStarted;
+    public event Action<DamageInfo> OnParrySuccess;
+    public event Action OnParryMissed;
+    public event Action<Transform> OnCounterWindowOpened;
+    public event Action OnCounterConsumed;
+
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+    private Animator animator;
+    private PlayerMovement playerMovement;
+    private PlayerCombat playerCombat;
+    private InputAction parryAction;
+
+    private Renderer[] renderers;
+    private MaterialPropertyBlock propertyBlock;
+    private bool isTintApplied;
+
+    private int parryStateHash;
+    private int parryExitStateHash;
+
+    private float parryWindowTimer;
+    private float parryRecoveryTimer;
+    private float cooldownTimer;
+    private float postParryInvulnTimer;
+    private float counterWindowTimer;
+    private float successFlashTimer;
+    private bool parrySucceededInCurrentStance;
+    private Transform lastParriedTarget;
+
+    private void Awake()
+    {
+        animator = GetComponentInChildren<Animator>();
+        playerMovement = GetComponent<PlayerMovement>();
+        playerCombat = GetComponent<PlayerCombat>();
+
+        renderers = GetComponentsInChildren<Renderer>();
+        propertyBlock = new MaterialPropertyBlock();
+
+        parryStateHash = Animator.StringToHash(parryStateName);
+        parryExitStateHash = Animator.StringToHash(parryExitStateName);
+
+        parryAction = new InputAction("Parry", InputActionType.Button);
+        parryAction.AddBinding("<Mouse>/rightButton");
+    }
+
+    private void Start()
+    {
+        SetParryIndicatorActive(false);
+    }
+
+    private void OnEnable()
+    {
+        parryAction.Enable();
+    }
+
+    private void OnDisable()
+    {
+        parryAction.Disable();
+        CancelParry();
+        ClearTintIfNeeded();
+    }
+
+    private void OnDestroy()
+    {
+        parryAction.Dispose();
+    }
+
+    private void Update()
+    {
+        float dt = Time.deltaTime;
+
+        if (cooldownTimer > 0f)
+            cooldownTimer -= dt;
+
+        if (postParryInvulnTimer > 0f)
+            postParryInvulnTimer -= dt;
+
+        if (counterWindowTimer > 0f)
+        {
+            counterWindowTimer -= dt;
+            if (counterWindowTimer <= 0f)
+                lastParriedTarget = null;
+        }
+
+        if (parryAction.WasPressedThisFrame())
+        {
+            TryStartParry();
+        }
+
+        UpdateParryTimers(dt);
+        UpdateVisualTint(dt);
+    }
+
+    private void TryStartParry()
+    {
+        if (IsInParryStance || cooldownTimer > 0f)
+            return;
+
+        if (playerMovement != null && playerMovement.IsDashing)
+            return;
+
+        if (playerCombat != null && playerCombat.IsAttacking)
+        {
+            if (!canParryCancelAttack)
+                return;
+
+            playerCombat.CancelAttack();
+        }
+
+        // Orienta al jugador ligeramente hacia la direccion de movimiento o el enemigo cercano si no hay input
+        if (playerMovement != null)
+        {
+            Vector3 desiredDir = playerMovement.GetMoveInputDirection();
+            if (desiredDir.sqrMagnitude > 0.01f)
+            {
+                transform.rotation = Quaternion.LookRotation(desiredDir.normalized);
+            }
+        }
+
+        parrySucceededInCurrentStance = false;
+        parryWindowTimer = parryWindowDuration;
+        parryRecoveryTimer = 0f;
+        cooldownTimer = parryCooldown;
+
+        PlayOptionalState(parryStateHash, parryBlendDuration);
+        SetParryIndicatorActive(true);
+        ApplyTint(parryStanceTint);
+
+        OnParryStarted?.Invoke();
+        Debug.Log($"[PlayerParry] Guardia de Parry activa ({parryWindowDuration:0.00}s).", this);
+    }
+
+    private void UpdateParryTimers(float dt)
+    {
+        if (parryWindowTimer > 0f)
+        {
+            parryWindowTimer -= dt;
+            if (parryWindowTimer <= 0f)
+            {
+                SetParryIndicatorActive(false);
+
+                if (!parrySucceededInCurrentStance)
+                {
+                    ClearTintIfNeeded();
+                    parryRecoveryTimer = parryRecoveryDuration;
+                    OnParryMissed?.Invoke();
+                }
+            }
+        }
+        else if (parryRecoveryTimer > 0f)
+        {
+            parryRecoveryTimer -= dt;
+            if (parryRecoveryTimer <= 0f)
+            {
+                ExitOptionalParryState();
+            }
+        }
+    }
+
+    private void UpdateVisualTint(float dt)
+    {
+        if (successFlashTimer > 0f)
+        {
+            successFlashTimer -= dt;
+            if (successFlashTimer <= 0f && !IsParryWindowActive)
+            {
+                ClearTintIfNeeded();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Llamado por PlayerHealth antes de aplicar daño. Devuelve true si el golpe fue desviado o absorbido por gracia post-parry.
+    /// </summary>
+    public bool TryParryAttack(DamageInfo damageInfo)
+    {
+        if (IsPostParryInvulnerable)
+            return true;
+
+        if (!IsParryWindowActive)
+            return false;
+
+        if (requireFacingAttacker && damageInfo.attacker != null)
+        {
+            Vector3 toAttacker = damageInfo.attacker.transform.position - transform.position;
+            toAttacker.y = 0f;
+            if (toAttacker.sqrMagnitude > 0.001f)
+            {
+                float angle = Vector3.Angle(transform.forward, toAttacker.normalized);
+                if (angle > maxParryAngle * 0.5f)
+                    return false;
+            }
+        }
+
+        ExecuteParrySuccess(damageInfo);
+        return true;
+    }
+
+    private void ExecuteParrySuccess(DamageInfo damageInfo)
+    {
+        parrySucceededInCurrentStance = true;
+        parryWindowTimer = 0f;
+        parryRecoveryTimer = 0f;
+        cooldownTimer = 0f; // Recompensa: un parry perfecto permite encadenar otro parry de inmediato
+        postParryInvulnTimer = postParryInvulnerability;
+
+        SetParryIndicatorActive(false);
+        ExitOptionalParryState();
+
+        // Girar automaticamente hacia el atacante desviado para preparar el Contraataque
+        Transform attackerRoot = damageInfo.attacker != null ? damageInfo.attacker.transform.root : null;
+        if (attackerRoot != null)
+        {
+            Vector3 toAttacker = attackerRoot.position - transform.position;
+            toAttacker.y = 0f;
+            if (toAttacker.sqrMagnitude > 0.001f)
+                transform.rotation = Quaternion.LookRotation(toAttacker.normalized);
+
+            EnemyAI enemyAI = attackerRoot.GetComponentInChildren<EnemyAI>();
+            if (enemyAI != null)
+            {
+                enemyAI.ApplyParryStagger(parryStaggerDuration);
+            }
+        }
+
+        // Abrir ventana de Contraataque (Riposte)
+        lastParriedTarget = attackerRoot;
+        counterWindowTimer = counterWindowDuration;
+
+        // Flash dorado temporal hasta añadir chispas y hitstop en Paso 8
+        ApplyTint(parrySuccessFlashColor);
+        successFlashTimer = parrySuccessFlashDuration;
+
+        OnParrySuccess?.Invoke(damageInfo);
+        OnCounterWindowOpened?.Invoke(lastParriedTarget);
+
+        Debug.Log(
+            $"[PlayerParry] ¡PARRY PERFECTO contra {attackerRoot?.name ?? "Enemigo"}! " +
+            $"Daño anulado, enemigo aturdido {parryStaggerDuration:0.0}s. Pulsa Clic Izquierdo para CONTRAATAQUE!",
+            this
+        );
+    }
+
+    /// <summary>
+    /// Consume la ventana de contraataque cuando PlayerCombat ejecuta el Riposte.
+    /// </summary>
+    public bool ConsumeCounter(out Transform target)
+    {
+        if (!HasCounterReady)
+        {
+            target = null;
+            return false;
+        }
+
+        target = lastParriedTarget;
+        counterWindowTimer = 0f;
+        lastParriedTarget = null;
+        OnCounterConsumed?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// Cancela la postura de parry (por ejemplo, al hacer Dash).
+    /// </summary>
+    public void CancelParry()
+    {
+        if (!IsInParryStance)
+            return;
+
+        parryWindowTimer = 0f;
+        parryRecoveryTimer = 0f;
+        SetParryIndicatorActive(false);
+
+        if (successFlashTimer <= 0f)
+            ClearTintIfNeeded();
+
+        ExitOptionalParryState();
+    }
+
+    private void PlayOptionalState(int stateHash, float blend)
+    {
+        if (animator != null && animator.HasState(0, stateHash))
+        {
+            animator.CrossFadeInFixedTime(stateHash, blend, 0, 0f);
+        }
+    }
+
+    private void ExitOptionalParryState()
+    {
+        if (animator != null && animator.HasState(0, parryStateHash) && animator.HasState(0, parryExitStateHash))
+        {
+            AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
+            if (current.shortNameHash == parryStateHash)
+            {
+                animator.CrossFadeInFixedTime(parryExitStateHash, parryExitBlendDuration, 0);
+            }
+        }
+    }
+
+    private void SetParryIndicatorActive(bool active)
+    {
+        if (parryIndicator != null)
+            parryIndicator.SetActive(active);
+    }
+
+    private void ApplyTint(Color tint)
+    {
+        if (renderers == null || renderers.Length == 0)
+            renderers = GetComponentsInChildren<Renderer>();
+
+        propertyBlock.SetColor(BaseColorId, tint);
+        propertyBlock.SetColor(ColorId, tint);
+
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer r = renderers[i];
+            if (r != null && r.gameObject.activeInHierarchy && (parryIndicator == null || r.gameObject != parryIndicator))
+            {
+                r.SetPropertyBlock(propertyBlock);
+            }
+        }
+
+        isTintApplied = true;
+    }
+
+    private void ClearTintIfNeeded()
+    {
+        if (!isTintApplied || renderers == null)
+            return;
+
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer r = renderers[i];
+            if (r != null && (parryIndicator == null || r.gameObject != parryIndicator))
+            {
+                r.SetPropertyBlock(null);
+            }
+        }
+
+        isTintApplied = false;
+    }
+}

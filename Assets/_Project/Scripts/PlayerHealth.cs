@@ -23,6 +23,7 @@ public class PlayerHealth : MonoBehaviour, IDamageable
     private static readonly int ColorId = Shader.PropertyToID("_Color");
 
     private PlayerMovement playerMovement;
+    private PlayerParry playerParry;
     private Renderer[] renderers;
     private MaterialPropertyBlock propertyBlock;
     private float currentHealth;
@@ -32,6 +33,7 @@ public class PlayerHealth : MonoBehaviour, IDamageable
     {
         currentHealth = maxHealth;
         playerMovement = GetComponent<PlayerMovement>();
+        playerParry = GetComponent<PlayerParry>();
         renderers = GetComponentsInChildren<Renderer>();
         propertyBlock = new MaterialPropertyBlock();
     }
@@ -53,7 +55,11 @@ public class PlayerHealth : MonoBehaviour, IDamageable
         if (IsDead)
             return;
 
-        // Respeta los i-frames del Dash de PlayerMovement
+        // 1. Ventana de Parry (Paso 7): anula el daño, aturde al atacante y habilita Contraataque
+        if (playerParry != null && playerParry.TryParryAttack(damageInfo))
+            return;
+
+        // 2. Respeta los i-frames del Dash de PlayerMovement
         if (playerMovement != null && playerMovement.IsInvulnerable)
         {
             Debug.Log("[PlayerHealth] Ataque esquivado con i-frames del Dash!", this);

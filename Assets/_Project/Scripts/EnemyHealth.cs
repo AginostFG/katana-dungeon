@@ -8,7 +8,9 @@ public class EnemyHealth : MonoBehaviour, IDamageable
 
     [Header("Feedback Visual")]
     [SerializeField] private Color hitFlashColor = new Color(1f, 0.25f, 0.2f);
+    [SerializeField] private Color counterHitFlashColor = new Color(1f, 0.85f, 0.15f);
     [SerializeField] private float flashDuration = 0.12f;
+    [SerializeField] private float counterFlashDuration = 0.22f;
 
     public float CurrentHealth => currentHealth;
     public float MaxHealth => maxHealth;
@@ -53,10 +55,17 @@ public class EnemyHealth : MonoBehaviour, IDamageable
         currentHealth = Mathf.Max(0f, currentHealth - damageInfo.amount);
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
         OnDamaged?.Invoke(damageInfo);
-        TriggerHitFlash();
+        TriggerHitFlash(
+            damageInfo.isCounterAttack ? counterHitFlashColor : hitFlashColor,
+            damageInfo.isCounterAttack ? counterFlashDuration : flashDuration
+        );
+
+        string hitLabel = damageInfo.isCounterAttack
+            ? "¡CONTRAATAQUE CRITICO!"
+            : $"golpe #{damageInfo.comboStep}";
 
         Debug.Log(
-            $"[EnemyHealth] {name} recibio golpe #{damageInfo.comboStep}: " +
+            $"[EnemyHealth] {name} recibio {hitLabel}: " +
             $"-{damageInfo.amount:0} HP | Vida restante: {currentHealth:0}/{maxHealth:0}",
             this
         );
@@ -69,13 +78,13 @@ public class EnemyHealth : MonoBehaviour, IDamageable
         }
     }
 
-    private void TriggerHitFlash()
+    private void TriggerHitFlash(Color color, float duration)
     {
         if (renderers == null || renderers.Length == 0)
             renderers = GetComponentsInChildren<Renderer>();
 
-        propertyBlock.SetColor(BaseColorId, hitFlashColor);
-        propertyBlock.SetColor(ColorId, hitFlashColor);
+        propertyBlock.SetColor(BaseColorId, color);
+        propertyBlock.SetColor(ColorId, color);
 
         for (int i = 0; i < renderers.Length; i++)
         {
@@ -83,7 +92,7 @@ public class EnemyHealth : MonoBehaviour, IDamageable
                 renderers[i].SetPropertyBlock(propertyBlock);
         }
 
-        flashTimer = flashDuration;
+        flashTimer = duration;
     }
 
     private void ClearFlash()
