@@ -20,6 +20,7 @@ public class PlayerMovement : MonoBehaviour
 
     private CharacterController controller;
     private Transform cameraTransform;
+    private Animator animator;
     private InputAction moveAction;
     private InputAction dashAction;
 
@@ -32,6 +33,7 @@ public class PlayerMovement : MonoBehaviour
     {
         controller = GetComponent<CharacterController>();
         cameraTransform = Camera.main.transform;
+        animator = GetComponentInChildren<Animator>();
         moveAction = InputSystem.actions?.FindAction("Move");
 
         dashAction = new InputAction("Dash", InputActionType.Button);
@@ -106,6 +108,12 @@ public class PlayerMovement : MonoBehaviour
 
         Vector3 finalVelocity = horizontalVelocity + (Vector3.up * verticalVelocity);
         controller.Move(finalVelocity * Time.deltaTime);
+
+        if (animator != null)
+        {
+            float animSpeed = IsDashing ? 1f : moveDir.magnitude;
+            animator.SetFloat("Speed", animSpeed, 0.1f, Time.deltaTime);
+        }
     }
 
     private Vector3 GetCameraRelativeMoveDirection()
@@ -138,8 +146,6 @@ public class PlayerMovement : MonoBehaviour
 
         if (dashTrail != null)
             dashTrail.emitting = true;
-
-        Debug.Log("Dash activado (Invulnerable)");
     }
 
     private void EndDash()
@@ -149,7 +155,5 @@ public class PlayerMovement : MonoBehaviour
 
         if (dashTrail != null)
             dashTrail.emitting = false;
-
-        Debug.Log("Dash terminado (Vulnerable)");
     }
 }
