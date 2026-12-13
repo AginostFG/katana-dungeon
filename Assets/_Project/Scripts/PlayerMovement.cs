@@ -18,6 +18,8 @@ public class PlayerMovement : MonoBehaviour
     public bool IsDashing { get; private set; }
     public bool IsInvulnerable { get; private set; }
 
+    private static readonly int SpeedHash = Animator.StringToHash("Speed");
+
     private CharacterController controller;
     private Transform cameraTransform;
     private Animator animator;
@@ -112,7 +114,7 @@ public class PlayerMovement : MonoBehaviour
         if (animator != null)
         {
             float animSpeed = IsDashing ? 1f : moveDir.magnitude;
-            animator.SetFloat("Speed", animSpeed, 0.1f, Time.deltaTime);
+            animator.SetFloat(SpeedHash, animSpeed);
         }
     }
 

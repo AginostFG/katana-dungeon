@@ -1894,6 +1894,7 @@ GameObject:
   - component: {fileID: 1342602488}
   - component: {fileID: 1342602487}
   - component: {fileID: 1342602489}
+  - component: {fileID: 1342602490}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -1964,6 +1965,18 @@ MonoBehaviour:
   dashDuration: 0.18
   dashCooldown: 0.8
   dashTrail: {fileID: 828936664}
+--- !u!114 &1342602490
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1342602486}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f1f0247cf4e3d7c4d8807ed581d5502b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerCombat
 --- !u!1 &1382725283
 GameObject:
   m_ObjectHideFlags: 0
