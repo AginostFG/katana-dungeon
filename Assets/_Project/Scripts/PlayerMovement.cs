@@ -23,6 +23,7 @@ public class PlayerMovement : MonoBehaviour
     private CharacterController controller;
     private Transform cameraTransform;
     private Animator animator;
+    private PlayerCombat playerCombat;
     private InputAction moveAction;
     private InputAction dashAction;
 
@@ -36,6 +37,7 @@ public class PlayerMovement : MonoBehaviour
         controller = GetComponent<CharacterController>();
         cameraTransform = Camera.main.transform;
         animator = GetComponentInChildren<Animator>();
+        playerCombat = GetComponent<PlayerCombat>();
         moveAction = InputSystem.actions?.FindAction("Move");
 
         dashAction = new InputAction("Dash", InputActionType.Button);
@@ -92,6 +94,10 @@ public class PlayerMovement : MonoBehaviour
             if (dashTimer <= 0f)
                 EndDash();
         }
+        else if (playerCombat != null && playerCombat.IsAttacking)
+        {
+            horizontalVelocity = playerCombat.AttackMoveVelocity;
+        }
         else
         {
             if (moveDir.sqrMagnitude > 0.01f)
@@ -118,6 +124,11 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
+    public Vector3 GetMoveInputDirection()
+    {
+        return GetCameraRelativeMoveDirection();
+    }
+
     private Vector3 GetCameraRelativeMoveDirection()
     {
         Vector2 input = moveAction != null ? moveAction.ReadValue<Vector2>() : Vector2.zero;
@@ -138,6 +149,11 @@ public class PlayerMovement : MonoBehaviour
 
     private void StartDash(Vector3 moveDir)
     {
+        if (playerCombat != null && playerCombat.IsAttacking)
+        {
+            playerCombat.CancelAttack();
+        }
+
         dashDirection = moveDir.sqrMagnitude > 0.01f ? moveDir.normalized : transform.forward;
         transform.rotation = Quaternion.LookRotation(dashDirection);
 
