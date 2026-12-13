@@ -41,7 +41,7 @@ public static class Step5CombatSetup
         EnsureAttackTagsInAnimator();
 
         // 3. Configurar componentes y referencias en la escena activa (Player + Hitboxes + Dummy)
-        PlayerCombat playerCombat = Object.FindFirstObjectByType<PlayerCombat>();
+        PlayerCombat playerCombat = Object.FindAnyObjectByType<PlayerCombat>();
         if (playerCombat == null)
         {
             Debug.LogError("[Step5CombatSetup] No se encontro ningun objeto con PlayerCombat en la escena activa.");
@@ -252,7 +252,7 @@ public static class Step5CombatSetup
 
     private static void SetupTrainingDummy()
     {
-        if (Object.FindFirstObjectByType<TrainingDummy>() != null)
+        if (Object.FindAnyObjectByType<TrainingDummy>() != null)
             return;
 
         GameObject dummy = GameObject.CreatePrimitive(PrimitiveType.Capsule);
