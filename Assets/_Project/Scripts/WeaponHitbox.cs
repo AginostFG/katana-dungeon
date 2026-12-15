@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -11,6 +12,12 @@ public class WeaponHitbox : MonoBehaviour
     private Collider hitboxCollider;
     private Rigidbody hitboxBody;
     private readonly HashSet<IDamageable> hitTargets = new HashSet<IDamageable>();
+
+    public bool IsActive => isActive;
+    public bool CurrentIsCounterAttack => currentIsCounterAttack;
+
+    public event Action<DamageInfo> OnHitConnected;
+    public event Action<bool> OnHitboxActiveChanged;
 
     private bool isActive;
     private float currentDamage;
@@ -60,15 +67,21 @@ public class WeaponHitbox : MonoBehaviour
 
         if (hitboxCollider != null)
             hitboxCollider.enabled = true;
+
+        OnHitboxActiveChanged?.Invoke(true);
     }
 
     public void DisableHitbox()
     {
+        bool wasActive = isActive;
         isActive = false;
         hitTargets.Clear();
 
         if (hitboxCollider != null)
             hitboxCollider.enabled = false;
+
+        if (wasActive)
+            OnHitboxActiveChanged?.Invoke(false);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -106,6 +119,7 @@ public class WeaponHitbox : MonoBehaviour
         );
 
         damageable.TakeDamage(info);
+        OnHitConnected?.Invoke(info);
     }
 
     private void OnDrawGizmos()

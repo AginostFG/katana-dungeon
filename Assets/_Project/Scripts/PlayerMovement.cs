@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -17,6 +18,8 @@ public class PlayerMovement : MonoBehaviour
 
     public bool IsDashing { get; private set; }
     public bool IsInvulnerable { get; private set; }
+
+    public event Action OnDashStarted;
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
@@ -176,6 +179,8 @@ public class PlayerMovement : MonoBehaviour
 
         if (dashTrail != null)
             dashTrail.emitting = true;
+
+        OnDashStarted?.Invoke();
     }
 
     private void EndDash()

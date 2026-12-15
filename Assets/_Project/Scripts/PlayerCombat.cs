@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -77,6 +78,10 @@ public class PlayerCombat : MonoBehaviour
     public bool IsCounterAttacking { get; private set; }
     public Vector3 AttackMoveVelocity { get; private set; }
     public int CurrentComboStep => currentComboIndex + 1;
+    public WeaponHitbox PrimaryWeaponHitbox => weaponHitbox;
+    public WeaponHitbox KickWeaponHitbox => kickHitbox;
+
+    public event Action<int, bool> OnAttackStarted;
 
     private Animator animator;
     private PlayerMovement playerMovement;
@@ -240,6 +245,7 @@ public class PlayerCombat : MonoBehaviour
         lungeTimer = activeAttackData.lungeDuration;
 
         animator.CrossFadeInFixedTime(currentAttackStateHash, activeAttackData.transitionDuration, 0, 0f);
+        OnAttackStarted?.Invoke(CurrentComboStep, false);
     }
 
     private void StartCounterAttack(Transform parriedTarget)
@@ -280,6 +286,7 @@ public class PlayerCombat : MonoBehaviour
         lungeTimer = activeAttackData.lungeDuration;
 
         animator.CrossFadeInFixedTime(currentAttackStateHash, activeAttackData.transitionDuration, 0, 0f);
+        OnAttackStarted?.Invoke(0, true);
         Debug.Log($"[PlayerCombat] ¡CONTRAATAQUE (Riposte) desatado! Daño: {activeAttackData.damage:0}", this);
     }
 
