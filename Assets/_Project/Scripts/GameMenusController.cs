@@ -16,16 +16,27 @@ public class GameMenusController : MonoBehaviour
     [Header("Botones de Pausa")]
     [SerializeField] private Button resumeButton;
     [SerializeField] private Button pauseRestartButton;
+    [SerializeField] private Button pauseMainMenuButton;
     [SerializeField] private Button pauseQuitButton;
+
+    [Header("Opciones Rapidas en Pausa")]
+    [SerializeField] private Slider masterVolumeSlider;
+    [SerializeField] private Text masterVolumeValueText;
+    [SerializeField] private Slider musicVolumeSlider;
+    [SerializeField] private Text musicVolumeValueText;
+    [SerializeField] private Slider sensitivitySlider;
+    [SerializeField] private Text sensitivityValueText;
 
     [Header("Panel de Victoria")]
     [SerializeField] private Text victoryStatsText;
     [SerializeField] private Button victoryRestartButton;
+    [SerializeField] private Button victoryMainMenuButton;
     [SerializeField] private Button victoryQuitButton;
 
     [Header("Panel de Derrota")]
     [SerializeField] private Text defeatStatsText;
     [SerializeField] private Button defeatRestartButton;
+    [SerializeField] private Button defeatMainMenuButton;
     [SerializeField] private Button defeatQuitButton;
 
     private GameStateManager gameStateManager;
@@ -34,6 +45,7 @@ public class GameMenusController : MonoBehaviour
     {
         gameStateManager = FindAnyObjectByType<GameStateManager>();
         WireButtons();
+        WireSettingsSliders();
     }
 
     private void OnEnable()
@@ -61,13 +73,77 @@ public class GameMenusController : MonoBehaviour
     {
         BindButton(resumeButton, () => gameStateManager?.ResumeGame());
         BindButton(pauseRestartButton, () => gameStateManager?.RestartLevel());
+        BindButton(pauseMainMenuButton, () => gameStateManager?.ReturnToMainMenu());
         BindButton(pauseQuitButton, () => gameStateManager?.QuitGame());
 
         BindButton(victoryRestartButton, () => gameStateManager?.RestartLevel());
+        BindButton(victoryMainMenuButton, () => gameStateManager?.ReturnToMainMenu());
         BindButton(victoryQuitButton, () => gameStateManager?.QuitGame());
 
         BindButton(defeatRestartButton, () => gameStateManager?.RestartLevel());
+        BindButton(defeatMainMenuButton, () => gameStateManager?.ReturnToMainMenu());
         BindButton(defeatQuitButton, () => gameStateManager?.QuitGame());
+    }
+
+    private void WireSettingsSliders()
+    {
+        if (masterVolumeSlider != null)
+        {
+            masterVolumeSlider.minValue = 0f;
+            masterVolumeSlider.maxValue = 1f;
+            masterVolumeSlider.onValueChanged.RemoveAllListeners();
+            masterVolumeSlider.onValueChanged.AddListener(v =>
+            {
+                GameSettingsManager.MasterVolume = v;
+                UpdateSettingsLabels();
+            });
+        }
+
+        if (musicVolumeSlider != null)
+        {
+            musicVolumeSlider.minValue = 0f;
+            musicVolumeSlider.maxValue = 1f;
+            musicVolumeSlider.onValueChanged.RemoveAllListeners();
+            musicVolumeSlider.onValueChanged.AddListener(v =>
+            {
+                GameSettingsManager.MusicVolume = v;
+                UpdateSettingsLabels();
+            });
+        }
+
+        if (sensitivitySlider != null)
+        {
+            sensitivitySlider.minValue = 0.25f;
+            sensitivitySlider.maxValue = 2.50f;
+            sensitivitySlider.onValueChanged.RemoveAllListeners();
+            sensitivitySlider.onValueChanged.AddListener(v =>
+            {
+                GameSettingsManager.MouseSensitivity = v;
+                UpdateSettingsLabels();
+            });
+        }
+
+        RefreshSettingsSliders();
+    }
+
+    private void RefreshSettingsSliders()
+    {
+        if (masterVolumeSlider != null) masterVolumeSlider.SetValueWithoutNotify(GameSettingsManager.MasterVolume);
+        if (musicVolumeSlider != null) musicVolumeSlider.SetValueWithoutNotify(GameSettingsManager.MusicVolume);
+        if (sensitivitySlider != null) sensitivitySlider.SetValueWithoutNotify(GameSettingsManager.MouseSensitivity);
+        UpdateSettingsLabels();
+    }
+
+    private void UpdateSettingsLabels()
+    {
+        if (masterVolumeValueText != null)
+            masterVolumeValueText.text = $"{Mathf.RoundToInt(GameSettingsManager.MasterVolume * 100f)}%";
+
+        if (musicVolumeValueText != null)
+            musicVolumeValueText.text = $"{Mathf.RoundToInt(GameSettingsManager.MusicVolume * 100f)}%";
+
+        if (sensitivityValueText != null)
+            sensitivityValueText.text = $"{GameSettingsManager.MouseSensitivity:0.00}x";
     }
 
     private static void BindButton(Button btn, UnityEngine.Events.UnityAction action)
@@ -85,6 +161,9 @@ public class GameMenusController : MonoBehaviour
         SetActiveSafe(pausePanel, state == GameState.Paused);
         SetActiveSafe(victoryPanel, state == GameState.Victory);
         SetActiveSafe(defeatPanel, state == GameState.Defeat);
+
+        if (state == GameState.Paused)
+            RefreshSettingsSliders();
 
         if (state == GameState.Victory && victoryStatsText != null)
             victoryStatsText.text = BuildStatsSummary();

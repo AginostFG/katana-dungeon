@@ -244,6 +244,17 @@ public class PlayerParry : MonoBehaviour
     /// </summary>
     public bool TryParryAttack(DamageInfo damageInfo)
     {
+        // Los ataques pesados rojos son IMPARABLES: solo se esquivan con Dash (i-frames)!
+        if (damageInfo.isUnparryable)
+        {
+            if (IsParryWindowActive || IsInParryStance)
+            {
+                CancelParry();
+                Debug.Log("[PlayerParry] ¡Ataque IMPARABLE (Rojo)! No se puede hacer Parry: usa Dash (Shift/Espacio)!", this);
+            }
+            return false;
+        }
+
         if (IsPostParryInvulnerable)
             return true;
 
@@ -279,14 +290,19 @@ public class PlayerParry : MonoBehaviour
         // si el jugador pulsa Clic Izquierdo (Riposte) o Dash, se interrumpe al instante.
         successAnimHoldTimer = parrySuccessAnimHold;
 
-        // Identificar al atacante exacto (sin usar .transform.root por si los enemigos estan agrupados bajo una carpeta)
-        EnemyAI enemyAI = damageInfo.attacker != null
-            ? (damageInfo.attacker.GetComponentInParent<EnemyAI>() ?? damageInfo.attacker.GetComponentInChildren<EnemyAI>())
-            : null;
+        // Identificar al atacante exacto (sin usar .transform.root ni ?? sobre UnityEngine.Object)
+        EnemyAI enemyAI = null;
+        if (damageInfo.attacker != null)
+        {
+            enemyAI = damageInfo.attacker.GetComponentInParent<EnemyAI>();
+            if (enemyAI == null)
+                enemyAI = damageInfo.attacker.GetComponentInChildren<EnemyAI>();
+        }
         Transform attackerTransform = enemyAI != null
             ? enemyAI.transform
             : (damageInfo.attacker != null ? damageInfo.attacker.transform : null);
 
+        bool postureBroken = true;
         if (attackerTransform != null)
         {
             Vector3 toAttacker = attackerTransform.position - transform.position;
@@ -296,26 +312,40 @@ public class PlayerParry : MonoBehaviour
 
             if (enemyAI != null)
             {
-                enemyAI.ApplyParryStagger(parryStaggerDuration);
+                postureBroken = enemyAI.OnParriedByPlayer(parryStaggerDuration);
             }
         }
 
-        // Abrir ventana de Contraataque (Riposte) apuntando exactamente al enemigo desviado
-        lastParriedTarget = attackerTransform;
-        counterWindowTimer = counterWindowDuration;
+        // Solo abrimos ventana de Contraataque (Riposte) cuando se rompio la postura del enemigo
+        if (postureBroken)
+        {
+            lastParriedTarget = attackerTransform;
+            counterWindowTimer = counterWindowDuration;
+            OnCounterWindowOpened?.Invoke(lastParriedTarget);
+        }
 
         // Flash dorado temporal hasta añadir chispas y hitstop en Paso 8
         ApplyTint(parrySuccessFlashColor);
         successFlashTimer = parrySuccessFlashDuration;
 
         OnParrySuccess?.Invoke(damageInfo);
-        OnCounterWindowOpened?.Invoke(lastParriedTarget);
 
-        Debug.Log(
-            $"[PlayerParry] ¡PARRY PERFECTO contra {attackerTransform?.name ?? "Enemigo"}! " +
-            $"Daño anulado, enemigo aturdido {parryStaggerDuration:0.0}s. Pulsa Clic Izquierdo para CONTRAATAQUE!",
-            this
-        );
+        if (postureBroken)
+        {
+            Debug.Log(
+                $"[PlayerParry] ¡POSTURA ROTA contra {attackerTransform?.name ?? "Enemigo"}! " +
+                $"Aturdido {parryStaggerDuration:0.0}s — Pulsa Clic Izquierdo para CONTRAATAQUE!",
+                this
+            );
+        }
+        else if (enemyAI != null)
+        {
+            Debug.Log(
+                $"[PlayerParry] ¡PARRY PERFECTO contra {attackerTransform?.name}! " +
+                $"Daño anulado | Postura acumulada: {Mathf.RoundToInt(enemyAI.PostureNormalized * 100f)}% (sigue parreando para romper guardia!)",
+                this
+            );
+        }
     }
 
     /// <summary>

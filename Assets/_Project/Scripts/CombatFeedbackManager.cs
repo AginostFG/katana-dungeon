@@ -34,9 +34,11 @@ public class CombatFeedbackManager : MonoBehaviour
     private PlayerParry playerParry;
     private PlayerMovement playerMovement;
     private PlayerHealth playerHealth;
+    private PlayerHealing playerHealing;
     private WeaponHitbox playerPrimaryHitbox;
     private WeaponHitbox playerKickHitbox;
     private EnemyHealth[] enemyHealths;
+    private EnemyAI[] enemyAIs;
 
     private void Awake()
     {
@@ -65,6 +67,7 @@ public class CombatFeedbackManager : MonoBehaviour
         playerParry = FindAnyObjectByType<PlayerParry>();
         playerMovement = FindAnyObjectByType<PlayerMovement>();
         playerHealth = FindAnyObjectByType<PlayerHealth>();
+        playerHealing = FindAnyObjectByType<PlayerHealing>();
 
         if (playerCombat != null)
         {
@@ -100,11 +103,26 @@ public class CombatFeedbackManager : MonoBehaviour
             playerHealth.OnDamaged += HandlePlayerDamaged;
         }
 
+        if (playerHealing != null)
+        {
+            playerHealing.OnHealed += HandlePlayerHealed;
+        }
+
         enemyHealths = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
         for (int i = 0; i < enemyHealths.Length; i++)
         {
             if (enemyHealths[i] != null)
                 enemyHealths[i].OnDied += HandleEnemyDied;
+        }
+
+        enemyAIs = FindObjectsByType<EnemyAI>(FindObjectsSortMode.None);
+        for (int i = 0; i < enemyAIs.Length; i++)
+        {
+            if (enemyAIs[i] != null)
+            {
+                enemyAIs[i].OnUnparryableTelegraphStarted += HandleUnparryableWarning;
+                enemyAIs[i].OnPostureBroken += HandleEnemyPostureBroken;
+            }
         }
     }
 
@@ -134,12 +152,27 @@ public class CombatFeedbackManager : MonoBehaviour
         if (playerHealth != null)
             playerHealth.OnDamaged -= HandlePlayerDamaged;
 
+        if (playerHealing != null)
+            playerHealing.OnHealed -= HandlePlayerHealed;
+
         if (enemyHealths != null)
         {
             for (int i = 0; i < enemyHealths.Length; i++)
             {
                 if (enemyHealths[i] != null)
                     enemyHealths[i].OnDied -= HandleEnemyDied;
+            }
+        }
+
+        if (enemyAIs != null)
+        {
+            for (int i = 0; i < enemyAIs.Length; i++)
+            {
+                if (enemyAIs[i] != null)
+                {
+                    enemyAIs[i].OnUnparryableTelegraphStarted -= HandleUnparryableWarning;
+                    enemyAIs[i].OnPostureBroken -= HandleEnemyPostureBroken;
+                }
             }
         }
     }
@@ -234,6 +267,29 @@ public class CombatFeedbackManager : MonoBehaviour
             audioController.PlayEnemyDeath();
 
         TriggerDirectionalShake(transform.position, Vector3.down, enemyDeathShake);
+    }
+
+    private void HandlePlayerHealed(Vector3 pos)
+    {
+        if (vfxController != null)
+            vfxController.PlayHealBurst(pos);
+
+        if (audioController != null)
+            audioController.PlayHealFlask();
+    }
+
+    private void HandleUnparryableWarning()
+    {
+        if (audioController != null)
+            audioController.PlayUnparryableWarning();
+    }
+
+    private void HandleEnemyPostureBroken(float _)
+    {
+        if (audioController != null)
+            audioController.PlayPostureBreak();
+
+        TriggerDirectionalShake(transform.position, Vector3.down, parryShake * 1.15f);
     }
 
     private void TriggerDirectionalShake(Vector3 position, Vector3 direction, float force)

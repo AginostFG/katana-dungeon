@@ -15,6 +15,13 @@ public class CombatHUDController : MonoBehaviour
     [SerializeField] private RectTransform playerPostureFill;
     [SerializeField] private Image playerPostureImage;
     [SerializeField] private Text playerPostureLabel;
+    [Header("Slot de Curacion (Abajo-Izquierda)")]
+    [SerializeField] private Text flasksText;
+    [SerializeField] private Image flaskAccentBorder;
+    [SerializeField] private Image flaskLiquidImage;
+    [SerializeField] private RectTransform flaskCooldownOverlay;
+    [SerializeField] private Text flaskCooldownText;
+    [SerializeField] private Text flaskStatusLabel;
 
     [Header("HUD Enemigo (Arriba-Centro)")]
     [SerializeField] private GameObject enemyPanelRoot;
@@ -27,6 +34,10 @@ public class CombatHUDController : MonoBehaviour
     [SerializeField] private Text enemyPostureLabel;
     [SerializeField] private Text enemiesRemainingText;
 
+    [Header("Reticula de Lock-On")]
+    [SerializeField] private RectTransform lockOnReticleRect;
+    [SerializeField] private Image lockOnReticleImage;
+
     [Header("Aviso Contextual de Contraataque")]
     [SerializeField] private GameObject counterPromptRoot;
     [SerializeField] private RectTransform counterPromptFill;
@@ -37,12 +48,19 @@ public class CombatHUDController : MonoBehaviour
     [SerializeField] private Color parryCooldownColor = new Color(0.32f, 0.44f, 0.54f, 1f);
     [SerializeField] private Color counterGoldColor = new Color(1.00f, 0.80f, 0.16f, 1f);
     [SerializeField] private Color telegraphOrangeColor = new Color(1.00f, 0.36f, 0.10f, 1f);
+    [SerializeField] private Color unparryableRedColor = new Color(1.00f, 0.10f, 0.18f, 1f);
+    [SerializeField] private Color postureAmberColor = new Color(0.96f, 0.62f, 0.14f, 1f);
+    [SerializeField] private Color flaskAvailableColor = new Color(0.28f, 0.92f, 0.58f, 1f);
+    [SerializeField] private Color flaskEmptyColor = new Color(0.48f, 0.52f, 0.58f, 1f);
 
     [Header("Suavizado")]
     [SerializeField] private float ghostDrainSpeed = 0.45f;
 
     private PlayerHealth playerHealth;
     private PlayerParry playerParry;
+    private PlayerHealing playerHealing;
+    private PlayerLockOn playerLockOn;
+    private Camera mainCam;
     private EnemyHealth[] allEnemies;
     private EnemyHealth trackedEnemyHealth;
     private EnemyAI trackedEnemyAI;
@@ -57,6 +75,9 @@ public class CombatHUDController : MonoBehaviour
     {
         playerHealth = FindAnyObjectByType<PlayerHealth>();
         playerParry = FindAnyObjectByType<PlayerParry>();
+        playerHealing = FindAnyObjectByType<PlayerHealing>();
+        playerLockOn = FindAnyObjectByType<PlayerLockOn>();
+        mainCam = Camera.main;
         gameStateManager = FindAnyObjectByType<GameStateManager>();
         allEnemies = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
     }
@@ -66,6 +87,9 @@ public class CombatHUDController : MonoBehaviour
         if (playerHealth != null)
             playerHealth.OnHealthChanged += HandlePlayerHealthChanged;
 
+        if (playerHealing != null)
+            playerHealing.OnFlasksChanged += HandleFlasksChanged;
+
         if (gameStateManager != null)
             gameStateManager.OnEnemiesRemainingChanged += HandleEnemiesRemainingChanged;
     }
@@ -74,6 +98,9 @@ public class CombatHUDController : MonoBehaviour
     {
         if (playerHealth != null)
             playerHealth.OnHealthChanged -= HandlePlayerHealthChanged;
+
+        if (playerHealing != null)
+            playerHealing.OnFlasksChanged -= HandleFlasksChanged;
 
         if (gameStateManager != null)
             gameStateManager.OnEnemiesRemainingChanged -= HandleEnemiesRemainingChanged;
@@ -90,11 +117,17 @@ public class CombatHUDController : MonoBehaviour
 
         RefreshTrackedEnemy(forceSnapGhost: true);
 
+        if (playerHealing != null)
+            HandleFlasksChanged(playerHealing.CurrentFlasks, playerHealing.MaxFlasks);
+
         if (gameStateManager != null)
             HandleEnemiesRemainingChanged(gameStateManager.AliveEnemies, gameStateManager.TotalEnemies);
 
         if (counterPromptRoot != null)
             counterPromptRoot.SetActive(false);
+
+        if (lockOnReticleRect != null)
+            lockOnReticleRect.gameObject.SetActive(false);
     }
 
     private void Update()
@@ -109,7 +142,9 @@ public class CombatHUDController : MonoBehaviour
         }
 
         UpdateParryAndCounterVisuals();
+        UpdateFlaskSlotVisuals();
         UpdateEnemyHUD(dt);
+        UpdateLockOnReticle();
     }
 
     private void HandlePlayerHealthChanged(float current, float max)
@@ -215,7 +250,15 @@ public class CombatHUDController : MonoBehaviour
                 if (enemyPostureImage != null)
                     enemyPostureImage.color = counterGoldColor;
                 if (enemyPostureLabel != null)
-                    enemyPostureLabel.text = "POSTURA ROTA — ¡ATURDIDO!";
+                    enemyPostureLabel.text = "POSTURA ROTA — ¡CONTRAATAQUE!";
+            }
+            else if (trackedEnemyAI.IsTelegraphing && trackedEnemyAI.IsCurrentAttackUnparryable)
+            {
+                SetBarFill(enemyPostureFill, trackedEnemyAI.TelegraphNormalized);
+                if (enemyPostureImage != null)
+                    enemyPostureImage.color = unparryableRedColor;
+                if (enemyPostureLabel != null)
+                    enemyPostureLabel.text = "¡ATAQUE IMPARABLE! — ¡USA DASH!";
             }
             else if (trackedEnemyAI.IsTelegraphing)
             {
@@ -227,11 +270,123 @@ public class CombatHUDController : MonoBehaviour
             }
             else
             {
-                SetBarFill(enemyPostureFill, 0f);
+                float postureRatio = trackedEnemyAI.PostureNormalized;
+                SetBarFill(enemyPostureFill, postureRatio);
+                if (enemyPostureImage != null)
+                    enemyPostureImage.color = postureAmberColor;
                 if (enemyPostureLabel != null)
-                    enemyPostureLabel.text = "GUARDIA ENEMIGA";
+                {
+                    if (postureRatio > 0.01f)
+                        enemyPostureLabel.text = $"POSTURA ACUMULADA: {Mathf.RoundToInt(postureRatio * 100f)}%";
+                    else
+                        enemyPostureLabel.text = trackedEnemyAI.UsesMultiParryPosture
+                            ? "POSTURA DE JEFE (2 PARRIES PARA ROMPER)"
+                            : "GUARDIA ENEMIGA";
+                }
             }
         }
+    }
+
+    private void UpdateLockOnReticle()
+    {
+        if (lockOnReticleRect == null)
+            return;
+
+        if (playerLockOn == null || !playerLockOn.IsLockedOn)
+        {
+            if (lockOnReticleRect.gameObject.activeSelf)
+                lockOnReticleRect.gameObject.SetActive(false);
+            return;
+        }
+
+        if (mainCam == null)
+            mainCam = Camera.main;
+        if (mainCam == null)
+            return;
+
+        Vector3 screenPos = mainCam.WorldToScreenPoint(playerLockOn.TargetFocusWorldPosition);
+        if (screenPos.z <= 0.05f)
+        {
+            if (lockOnReticleRect.gameObject.activeSelf)
+                lockOnReticleRect.gameObject.SetActive(false);
+            return;
+        }
+
+        if (!lockOnReticleRect.gameObject.activeSelf)
+            lockOnReticleRect.gameObject.SetActive(true);
+
+        lockOnReticleRect.position = new Vector3(screenPos.x, screenPos.y, 0f);
+        lockOnReticleRect.localRotation = Quaternion.Euler(0f, 0f, 45f + Time.unscaledTime * 35f);
+
+        if (lockOnReticleImage != null)
+        {
+            EnemyAI lockedAI = playerLockOn.CurrentTargetAI;
+            if (lockedAI != null && lockedAI.IsParryStaggered)
+                lockOnReticleImage.color = counterGoldColor;
+            else if (lockedAI != null && lockedAI.IsTelegraphing && lockedAI.IsCurrentAttackUnparryable)
+                lockOnReticleImage.color = unparryableRedColor;
+            else if (lockedAI != null && lockedAI.IsTelegraphing)
+                lockOnReticleImage.color = telegraphOrangeColor;
+            else
+                lockOnReticleImage.color = Color.white;
+        }
+    }
+
+    private void UpdateFlaskSlotVisuals()
+    {
+        if (playerHealing == null)
+            return;
+
+        float cdNorm = playerHealing.CooldownNormalized;
+        bool onCooldown = playerHealing.IsOnCooldown;
+        bool hasFlasks = playerHealing.CurrentFlasks > 0;
+
+        if (flaskCooldownOverlay != null)
+        {
+            flaskCooldownOverlay.anchorMin = Vector2.zero;
+            flaskCooldownOverlay.anchorMax = new Vector2(1f, cdNorm);
+            flaskCooldownOverlay.offsetMin = Vector2.zero;
+            flaskCooldownOverlay.offsetMax = Vector2.zero;
+            flaskCooldownOverlay.gameObject.SetActive(onCooldown);
+        }
+
+        if (flaskCooldownText != null)
+        {
+            flaskCooldownText.gameObject.SetActive(onCooldown);
+            if (onCooldown)
+                flaskCooldownText.text = $"{playerHealing.CooldownRemaining:0.0}s";
+        }
+
+        Color activeTint = !hasFlasks
+            ? flaskEmptyColor
+            : (onCooldown ? Color.Lerp(flaskAvailableColor, flaskEmptyColor, 0.55f) : flaskAvailableColor);
+
+        if (flaskAccentBorder != null)
+            flaskAccentBorder.color = activeTint;
+
+        if (flaskLiquidImage != null)
+            flaskLiquidImage.color = hasFlasks ? activeTint : new Color(0.22f, 0.25f, 0.29f, 0.65f);
+
+        if (flaskStatusLabel != null)
+        {
+            if (!hasFlasks)
+                flaskStatusLabel.text = "AGOTADO";
+            else if (onCooldown)
+                flaskStatusLabel.text = "RECARGANDO";
+            else
+                flaskStatusLabel.text = "CURAR";
+
+            flaskStatusLabel.color = activeTint;
+        }
+    }
+
+    private void HandleFlasksChanged(int current, int max)
+    {
+        if (flasksText == null)
+            return;
+
+        flasksText.text = $"{current} / {max}";
+        flasksText.color = current > 0 ? Color.white : flaskEmptyColor;
     }
 
     private void RefreshTrackedEnemy(bool forceSnapGhost)
@@ -243,22 +398,29 @@ public class CombatHUDController : MonoBehaviour
             return;
         }
 
-        // Selecciona automaticamente el enemigo vivo mas cercano al jugador (escala directo al Paso 10!)
+        // Prioriza siempre al enemigo fijado con Lock-On; si no hay Lock-On, elige al vivo mas cercano
         EnemyHealth best = null;
-        float bestDistSq = float.MaxValue;
-        Vector3 refPos = playerHealth != null ? playerHealth.transform.position : Vector3.zero;
-
-        for (int i = 0; i < allEnemies.Length; i++)
+        if (playerLockOn != null && playerLockOn.IsLockedOn)
         {
-            EnemyHealth eh = allEnemies[i];
-            if (eh == null || !eh.gameObject.activeInHierarchy || eh.IsDead)
-                continue;
+            best = playerLockOn.CurrentTarget;
+        }
+        else
+        {
+            float bestDistSq = float.MaxValue;
+            Vector3 refPos = playerHealth != null ? playerHealth.transform.position : Vector3.zero;
 
-            float dSq = (eh.transform.position - refPos).sqrMagnitude;
-            if (dSq < bestDistSq)
+            for (int i = 0; i < allEnemies.Length; i++)
             {
-                bestDistSq = dSq;
-                best = eh;
+                EnemyHealth eh = allEnemies[i];
+                if (eh == null || !eh.gameObject.activeInHierarchy || eh.IsDead)
+                    continue;
+
+                float dSq = (eh.transform.position - refPos).sqrMagnitude;
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    best = eh;
+                }
             }
         }
 

@@ -33,6 +33,22 @@ public class EnemyAI : MonoBehaviour
     [SerializeField] private GameObject telegraphIndicator;
     [SerializeField] private GameObject staggerIndicator;
 
+    [Header("Ataque Pesado Imparable (Solo Dash)")]
+    [SerializeField] private bool canUseUnparryableAttack = false;
+    [Range(0f, 1f)] [SerializeField] private float unparryableChance = 0.40f;
+    [SerializeField] private float unparryableTelegraphDuration = 0.82f;
+    [SerializeField] private float unparryableDamageMultiplier = 1.45f;
+    [SerializeField] private GameObject unparryableIndicator;
+
+    [Header("Postura (Estilo Sekiro)")]
+    [SerializeField] private float maxPosture = 100f;
+    [Tooltip("100 = 1 Parry rompe guardia al instante; 50 = 2 Parries para romper postura del Campeon.")]
+    [SerializeField] private float postureDamagePerParry = 100f;
+    [SerializeField] private float postureDamagePerHit = 12f;
+    [SerializeField] private float postureRegenDelay = 3.5f;
+    [SerializeField] private float postureRegenRate = 10f;
+    [SerializeField] private float partialParryRecoilDuration = 0.45f;
+
     [Header("Estados del Animator (AC_Enemy)")]
     [SerializeField] private string idleStateName = "Idle";
     [SerializeField] private string attackStateName = "Attack";
@@ -48,17 +64,24 @@ public class EnemyAI : MonoBehaviour
     public EnemyState CurrentState => currentState;
     public bool IsTelegraphing => currentState == EnemyState.Telegraph;
     public bool IsAttacking => currentState == EnemyState.Attack;
+    public bool IsCurrentAttackUnparryable => isCurrentAttackUnparryable;
     public bool IsParryStaggered { get; private set; }
+    public float CurrentPosture => currentPosture;
+    public float MaxPosture => maxPosture;
+    public float PostureNormalized => maxPosture > 0.01f ? Mathf.Clamp01(currentPosture / maxPosture) : 0f;
+    public bool UsesMultiParryPosture => maxPosture > 0.01f && postureDamagePerParry < maxPosture - 1f;
     public float ParryStaggerNormalized =>
         (currentState == EnemyState.Staggered && IsParryStaggered && currentStaggerTotal > 0.01f)
             ? Mathf.Clamp01(stateTimer / currentStaggerTotal)
             : 0f;
     public float TelegraphNormalized =>
-        (currentState == EnemyState.Telegraph && telegraphDuration > 0.01f)
-            ? 1f - Mathf.Clamp01(stateTimer / telegraphDuration)
+        (currentState == EnemyState.Telegraph && currentTelegraphTotal > 0.01f)
+            ? 1f - Mathf.Clamp01(stateTimer / currentTelegraphTotal)
             : 0f;
 
     public event Action<float> OnParryStaggered;
+    public event Action OnUnparryableTelegraphStarted;
+    public event Action<float> OnPostureBroken;
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
     private static EnemyAI activeAttackerToken;
@@ -79,7 +102,11 @@ public class EnemyAI : MonoBehaviour
     private EnemyState currentState = EnemyState.Idle;
     private float stateTimer;
     private float currentStaggerTotal;
+    private float currentTelegraphTotal;
     private float turnWaitTimer;
+    private bool isCurrentAttackUnparryable;
+    private float currentPosture;
+    private float postureRegenDelayTimer;
     private bool warnedNoNavMesh;
 
     private int idleStateHash;
@@ -105,6 +132,7 @@ public class EnemyAI : MonoBehaviour
         }
 
         SetTelegraphVisual(false);
+        SetUnparryableVisual(false);
         SetStaggerVisual(false);
         DisableHitbox();
     }
@@ -135,6 +163,7 @@ public class EnemyAI : MonoBehaviour
 
         DisableHitbox();
         SetTelegraphVisual(false);
+        SetUnparryableVisual(false);
         SetStaggerVisual(false);
         ReleaseAttackToken();
     }
@@ -146,6 +175,8 @@ public class EnemyAI : MonoBehaviour
 
         if (currentState == EnemyState.Dead)
             return;
+
+        UpdatePostureRegen();
 
         if (playerTransform == null)
         {
@@ -235,8 +266,13 @@ public class EnemyAI : MonoBehaviour
         SetAnimatorSpeed(0f);
         FacePlayer(turnSpeed * 1.4f);
 
-        // Pulso visual claro del indicador para leer el momento exacto del ataque (base del Parry)
-        if (telegraphIndicator != null)
+        // Pulso visual claro del indicador (naranja = Parry, rojo intenso = Imparable -> Dash!)
+        if (isCurrentAttackUnparryable && unparryableIndicator != null)
+        {
+            float pulse = 1f + 0.35f * Mathf.Sin(Time.time * 34f);
+            unparryableIndicator.transform.localScale = Vector3.one * (0.34f * pulse);
+        }
+        else if (telegraphIndicator != null)
         {
             float pulse = 1f + 0.25f * Mathf.Sin(Time.time * 28f);
             telegraphIndicator.transform.localScale = Vector3.one * (0.28f * pulse);
@@ -289,6 +325,9 @@ public class EnemyAI : MonoBehaviour
         stateTimer -= Time.deltaTime;
         if (stateTimer <= 0f)
         {
+            if (IsParryStaggered)
+                currentPosture = 0f;
+
             IsParryStaggered = false;
             SetStaggerVisual(false);
             EnterState(EnemyState.Chase);
@@ -302,8 +341,10 @@ public class EnemyAI : MonoBehaviour
 
         DisableHitbox();
         SetTelegraphVisual(false);
+        SetUnparryableVisual(false);
         if (nextState != EnemyState.Telegraph && nextState != EnemyState.Attack)
         {
+            isCurrentAttackUnparryable = false;
             ReleaseAttackToken();
         }
         if (nextState != EnemyState.Staggered)
@@ -327,8 +368,18 @@ public class EnemyAI : MonoBehaviour
             case EnemyState.Telegraph:
                 StopMovement();
                 SetAnimatorSpeed(0f);
-                stateTimer = telegraphDuration;
-                SetTelegraphVisual(true);
+                isCurrentAttackUnparryable = canUseUnparryableAttack && UnityEngine.Random.value < unparryableChance;
+                currentTelegraphTotal = isCurrentAttackUnparryable ? unparryableTelegraphDuration : telegraphDuration;
+                stateTimer = currentTelegraphTotal;
+                if (isCurrentAttackUnparryable)
+                {
+                    SetUnparryableVisual(true);
+                    OnUnparryableTelegraphStarted?.Invoke();
+                }
+                else
+                {
+                    SetTelegraphVisual(true);
+                }
                 break;
 
             case EnemyState.Attack:
@@ -379,7 +430,33 @@ public class EnemyAI : MonoBehaviour
     }
 
     /// <summary>
-    /// Aturde al enemigo tras un Parry perfecto: corta inmediatamente su ataque y lo deja expuesto a Contraataque.
+    /// Procesa un Parry del jugador contra este enemigo segun su barra de postura.
+    /// Devuelve true si la postura se rompio (habilitando Contraataque/Riposte) o false si solo acumulo postura.
+    /// </summary>
+    public bool OnParriedByPlayer(float postureBreakStaggerDuration)
+    {
+        if (currentState == EnemyState.Dead)
+            return false;
+
+        DisableHitbox();
+        isCurrentAttackUnparryable = false;
+        postureRegenDelayTimer = postureRegenDelay;
+        currentPosture = Mathf.Min(maxPosture, currentPosture + postureDamagePerParry);
+
+        if (currentPosture >= maxPosture - 0.01f)
+        {
+            ApplyParryStagger(postureBreakStaggerDuration);
+            OnPostureBroken?.Invoke(postureBreakStaggerDuration);
+            return true;
+        }
+
+        // Parry exitoso parcial (ej. 1er Parry contra el Campeon): cancela el ataque con breve retroceso
+        ApplyStagger(partialParryRecoilDuration);
+        return false;
+    }
+
+    /// <summary>
+    /// Aturde al enemigo tras romper su postura con Parry: corta su ataque y lo deja expuesto a Contraataque.
     /// </summary>
     public void ApplyParryStagger(float duration)
     {
@@ -387,6 +464,7 @@ public class EnemyAI : MonoBehaviour
             return;
 
         DisableHitbox();
+        currentPosture = maxPosture;
         IsParryStaggered = true;
         currentStaggerTotal = Mathf.Max(0.25f, duration);
         stateTimer = currentStaggerTotal;
@@ -402,10 +480,18 @@ public class EnemyAI : MonoBehaviour
 
         if (damageInfo.isCounterAttack)
         {
+            currentPosture = 0f;
             IsParryStaggered = false;
             SetStaggerVisual(false);
             ApplyStagger(counterHitStaggerDuration);
             return;
+        }
+
+        // Los golpes normales tambien acumulan postura gradualmente (sin romperla por si solos antes de un Parry)
+        if (!IsParryStaggered && postureDamagePerHit > 0f)
+        {
+            postureRegenDelayTimer = postureRegenDelay;
+            currentPosture = Mathf.Min(maxPosture * 0.90f, currentPosture + postureDamagePerHit);
         }
 
         // Si ya esta aturdido por Parry, un golpe normal no acorta el tiempo restante de aturdimiento
@@ -432,7 +518,10 @@ public class EnemyAI : MonoBehaviour
             return;
 
         if (attackHitbox != null)
-            attackHitbox.EnableHitbox(attackDamage, gameObject, 1);
+        {
+            float dmg = isCurrentAttackUnparryable ? attackDamage * unparryableDamageMultiplier : attackDamage;
+            attackHitbox.EnableHitbox(dmg, gameObject, 1, isCounterAttack: false, isUnparryable: isCurrentAttackUnparryable);
+        }
     }
 
     public void OnDisableHitboxEvent()
@@ -456,6 +545,26 @@ public class EnemyAI : MonoBehaviour
     {
         if (telegraphIndicator != null)
             telegraphIndicator.SetActive(active);
+    }
+
+    private void SetUnparryableVisual(bool active)
+    {
+        if (unparryableIndicator != null)
+            unparryableIndicator.SetActive(active);
+    }
+
+    private void UpdatePostureRegen()
+    {
+        if (IsParryStaggered || currentPosture <= 0f)
+            return;
+
+        if (postureRegenDelayTimer > 0f)
+        {
+            postureRegenDelayTimer -= Time.deltaTime;
+            return;
+        }
+
+        currentPosture = Mathf.Max(0f, currentPosture - postureRegenRate * Time.deltaTime);
     }
 
     private void SetStaggerVisual(bool active)

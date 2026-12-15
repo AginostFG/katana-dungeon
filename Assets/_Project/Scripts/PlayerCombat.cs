@@ -86,6 +86,7 @@ public class PlayerCombat : MonoBehaviour
     private Animator animator;
     private PlayerMovement playerMovement;
     private PlayerParry playerParry;
+    private PlayerLockOn playerLockOn;
     private InputAction attackAction;
 
     private int dashCancelStateHash;
@@ -106,6 +107,7 @@ public class PlayerCombat : MonoBehaviour
         animator = GetComponentInChildren<Animator>();
         playerMovement = GetComponent<PlayerMovement>();
         playerParry = GetComponent<PlayerParry>();
+        playerLockOn = GetComponent<PlayerLockOn>();
         dashCancelStateHash = Animator.StringToHash(dashCancelStateName);
 
         attackAction = new InputAction("Attack", InputActionType.Button);
@@ -232,8 +234,14 @@ public class PlayerCombat : MonoBehaviour
         canAcceptCombo = false;
         attackElapsedTime = 0f;
 
-        // Permite reorientar al personaje hacia WASD al iniciar cada golpe del combo.
-        if (playerMovement != null)
+        // Con Lock-On activo encara al objetivo fijado; si no, permite reorientar hacia WASD.
+        if (playerLockOn != null && playerLockOn.IsLockedOn)
+        {
+            Vector3 toLocked = playerLockOn.GetHorizontalDirectionToTarget();
+            if (toLocked.sqrMagnitude > 0.01f)
+                transform.rotation = Quaternion.LookRotation(toLocked);
+        }
+        else if (playerMovement != null)
         {
             Vector3 desiredDir = playerMovement.GetMoveInputDirection();
             if (desiredDir.sqrMagnitude > 0.01f)

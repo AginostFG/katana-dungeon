@@ -28,6 +28,7 @@ public class PlayerMovement : MonoBehaviour
     private Animator animator;
     private PlayerCombat playerCombat;
     private PlayerParry playerParry;
+    private PlayerLockOn playerLockOn;
     private InputAction moveAction;
     private InputAction dashAction;
 
@@ -43,6 +44,7 @@ public class PlayerMovement : MonoBehaviour
         animator = GetComponentInChildren<Animator>();
         playerCombat = GetComponent<PlayerCombat>();
         playerParry = GetComponent<PlayerParry>();
+        playerLockOn = GetComponent<PlayerLockOn>();
         moveAction = InputSystem.actions?.FindAction("Move");
 
         dashAction = new InputAction("Dash", InputActionType.Button);
@@ -112,7 +114,17 @@ public class PlayerMovement : MonoBehaviour
         }
         else
         {
-            if (moveDir.sqrMagnitude > 0.01f)
+            if (playerLockOn != null && playerLockOn.IsLockedOn)
+            {
+                // En modo Lock-On el heroe encara siempre al objetivo fijado (movimiento strafe)
+                Vector3 toTarget = playerLockOn.GetHorizontalDirectionToTarget();
+                if (toTarget.sqrMagnitude > 0.01f)
+                {
+                    Quaternion targetRotation = Quaternion.LookRotation(toTarget);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * 1.4f * Time.deltaTime);
+                }
+            }
+            else if (moveDir.sqrMagnitude > 0.01f)
             {
                 Quaternion targetRotation = Quaternion.LookRotation(moveDir);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);

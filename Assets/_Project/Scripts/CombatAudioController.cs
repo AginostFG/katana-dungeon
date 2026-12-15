@@ -16,6 +16,9 @@ public class CombatAudioController : MonoBehaviour
     [SerializeField] private AudioClip dashWhooshClip;
     [SerializeField] private AudioClip playerHurtClip;
     [SerializeField] private AudioClip enemyDeathClip;
+    [SerializeField] private AudioClip unparryableWarnClip;
+    [SerializeField] private AudioClip postureBreakClip;
+    [SerializeField] private AudioClip healFlaskClip;
 
     [Header("Volumen y Variacion")]
     [Range(0f, 1f)] [SerializeField] private float masterVolume = 0.85f;
@@ -90,6 +93,21 @@ public class CombatAudioController : MonoBehaviour
     public void PlayEnemyDeath()
     {
         PlayClip(enemyDeathClip, 0.85f, 1.0f, 0.05f);
+    }
+
+    public void PlayUnparryableWarning()
+    {
+        PlayClip(unparryableWarnClip, 0.95f, 1.0f, 0.03f);
+    }
+
+    public void PlayPostureBreak()
+    {
+        PlayClip(postureBreakClip, 1.0f, 1.0f, 0.03f);
+    }
+
+    public void PlayHealFlask()
+    {
+        PlayClip(healFlaskClip, 0.88f, 1.0f, 0.03f);
     }
 
     private void PlayClip(AudioClip clip, float volumeScale, float basePitch, float pitchJitter)

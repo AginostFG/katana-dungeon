@@ -9,6 +9,7 @@ using UnityEngine;
 
 public static class Step11BuildAndPackage
 {
+    private const string MainMenuScenePath = "Assets/_Project/Scenes/MainMenu.unity";
     private const string ArenaScenePath = "Assets/_Project/Scenes/Arena_Mazmorra.unity";
     private const string BuildRootFolder = "Builds";
     private const string BuildSubFolder = "KatanaDungeon_Win64";
@@ -101,19 +102,22 @@ public static class Step11BuildAndPackage
 
     private static string[] CollectBuildScenes()
     {
-        var list = new List<string> { ArenaScenePath };
+        var list = new List<string>();
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(MainMenuScenePath) != null)
+            list.Add(MainMenuScenePath);
+        list.Add(ArenaScenePath);
 
         EditorBuildSettingsScene[] existing = EditorBuildSettings.scenes;
         for (int i = 0; i < existing.Length; i++)
         {
-            if (existing[i].enabled && !string.IsNullOrEmpty(existing[i].path) && existing[i].path != ArenaScenePath)
+            if (existing[i].enabled && !string.IsNullOrEmpty(existing[i].path) && !list.Contains(existing[i].path))
             {
                 if (AssetDatabase.LoadAssetAtPath<SceneAsset>(existing[i].path) != null)
                     list.Add(existing[i].path);
             }
         }
 
-        // Sincronizar EditorBuildSettings con Arena_Mazmorra en indice 0
+        // Sincronizar EditorBuildSettings (MainMenu en indice 0 si existe, seguido de Arena_Mazmorra)
         var updated = new EditorBuildSettingsScene[list.Count];
         for (int i = 0; i < list.Count; i++)
             updated[i] = new EditorBuildSettingsScene(list[i], true);

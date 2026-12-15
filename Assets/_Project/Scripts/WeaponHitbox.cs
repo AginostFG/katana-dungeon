@@ -23,6 +23,7 @@ public class WeaponHitbox : MonoBehaviour
     private float currentDamage;
     private int currentComboStep;
     private bool currentIsCounterAttack;
+    private bool currentIsUnparryable;
     private Transform ownerTransform;
 
     private void Reset()
@@ -52,7 +53,12 @@ public class WeaponHitbox : MonoBehaviour
         }
     }
 
-    public void EnableHitbox(float damage, GameObject owner, int comboStep, bool isCounterAttack = false)
+    public void EnableHitbox(
+        float damage,
+        GameObject owner,
+        int comboStep,
+        bool isCounterAttack = false,
+        bool isUnparryable = false)
     {
         if (hitboxCollider == null)
             ConfigurePhysicsComponents();
@@ -63,6 +69,7 @@ public class WeaponHitbox : MonoBehaviour
         ownerTransform = owner != null ? owner.transform : transform;
         currentComboStep = comboStep;
         currentIsCounterAttack = isCounterAttack;
+        currentIsUnparryable = isUnparryable;
 
         hitTargets.Clear();
         isActive = true;
@@ -123,7 +130,8 @@ public class WeaponHitbox : MonoBehaviour
             hitDirection,
             ownerTransform != null ? ownerTransform.gameObject : gameObject,
             currentComboStep,
-            currentIsCounterAttack
+            currentIsCounterAttack,
+            currentIsUnparryable
         );
 
         damageable.TakeDamage(info);

@@ -21,6 +21,8 @@ public class GameStateManager : MonoBehaviour
     [Header("Referencias (Opcional: se autodetectan si estan vacias)")]
     [SerializeField] private HitstopController hitstopController;
     [SerializeField] private CinemachineInputAxisController cameraInputController;
+    [SerializeField] private ScreenFader screenFader;
+    [SerializeField] private string mainMenuSceneName = "MainMenu";
 
     [Header("Tiempos de Transicion (Segundos Reales)")]
     [Tooltip("Breve espera antes de mostrar Victoria para ver caer al ultimo enemigo.")]
@@ -67,6 +69,9 @@ public class GameStateManager : MonoBehaviour
         if (cameraInputController == null)
             cameraInputController = FindAnyObjectByType<CinemachineInputAxisController>();
 
+        if (screenFader == null)
+            screenFader = FindAnyObjectByType<ScreenFader>();
+
         pauseAction = new InputAction("Pause", InputActionType.Button);
         pauseAction.AddBinding("<Keyboard>/escape");
         pauseAction.AddBinding("<Keyboard>/p");
@@ -79,6 +84,7 @@ public class GameStateManager : MonoBehaviour
     {
         pauseAction.Enable();
         quickRestartAction.Enable();
+        GameSettingsManager.OnSettingsChanged += HandleSettingsChanged;
         BindCombatLifecycle();
     }
 
@@ -86,6 +92,7 @@ public class GameStateManager : MonoBehaviour
     {
         pauseAction.Disable();
         quickRestartAction.Disable();
+        GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
         UnbindCombatLifecycle();
 
         if (Instance == this)
@@ -107,6 +114,7 @@ public class GameStateManager : MonoBehaviour
         CounterAttacksCount = 0;
 
         ApplyStateSideEffects(GameState.Playing);
+        HandleSettingsChanged();
         OnGameStateChanged?.Invoke(CurrentState);
         OnEnemiesRemainingChanged?.Invoke(AliveEnemies, TotalEnemies);
     }
@@ -176,10 +184,41 @@ public class GameStateManager : MonoBehaviour
         Cursor.visible = false;
 
         Scene activeScene = SceneManager.GetActiveScene();
-        if (activeScene.buildIndex >= 0)
+        if (screenFader != null)
+        {
+            if (activeScene.buildIndex >= 0)
+                screenFader.FadeToScene(activeScene.buildIndex);
+            else
+                screenFader.FadeToScene(activeScene.name);
+        }
+        else if (activeScene.buildIndex >= 0)
+        {
             SceneManager.LoadScene(activeScene.buildIndex);
+        }
         else
+        {
             SceneManager.LoadScene(activeScene.name);
+        }
+    }
+
+    public void ReturnToMainMenu()
+    {
+        if (hitstopController != null)
+            hitstopController.SetExternalPause(false);
+
+        Time.timeScale = 1f;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        if (screenFader != null)
+            screenFader.FadeToScene(mainMenuSceneName);
+        else
+            SceneManager.LoadScene(mainMenuSceneName);
+    }
+
+    private void HandleSettingsChanged()
+    {
+        GameSettingsManager.ApplySensitivityToCamera(cameraInputController);
     }
 
     public void QuitGame()

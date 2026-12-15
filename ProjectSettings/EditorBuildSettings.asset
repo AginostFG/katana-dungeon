@@ -6,8 +6,11 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Project/Scenes/MainMenu.unity
+    guid: 99a98e895086fdc4ab3d6316f1003ea4
+  - enabled: 1
     path: Assets/_Project/Scenes/Arena_Mazmorra.unity
-    guid: 502017b5c468b34429d0cbde2f45b362
+    guid: 029e6e143bb0f29478aa1827bfe7ddd2
   - enabled: 1
     path: Assets/_Project/Scenes/Gym_Combate.unity
     guid: 99c9720ab356a0642a771bea13969a05

@@ -90,6 +90,19 @@ public class PlayerHealth : MonoBehaviour, IDamageable
         }
     }
 
+    /// <summary>
+    /// Restaura salud al jugador (usado por PlayerHealing / Frascos). Devuelve true si curo al menos 1 punto.
+    /// </summary>
+    public bool Heal(float amount)
+    {
+        if (IsDead || amount <= 0f || currentHealth >= maxHealth - 0.01f)
+            return false;
+
+        currentHealth = Mathf.Min(maxHealth, currentHealth + amount);
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        return true;
+    }
+
     private void TriggerHitFlash()
     {
         if (renderers == null || renderers.Length == 0)

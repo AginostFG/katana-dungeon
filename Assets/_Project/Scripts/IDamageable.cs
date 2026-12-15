@@ -8,6 +8,7 @@ public struct DamageInfo
     public GameObject attacker;
     public int comboStep;
     public bool isCounterAttack;
+    public bool isUnparryable;
 
     public DamageInfo(
         float amount,
@@ -15,7 +16,8 @@ public struct DamageInfo
         Vector3 hitDirection,
         GameObject attacker,
         int comboStep = 1,
-        bool isCounterAttack = false)
+        bool isCounterAttack = false,
+        bool isUnparryable = false)
     {
         this.amount = amount;
         this.hitPoint = hitPoint;
@@ -23,6 +25,7 @@ public struct DamageInfo
         this.attacker = attacker;
         this.comboStep = comboStep;
         this.isCounterAttack = isCounterAttack;
+        this.isUnparryable = isUnparryable;
     }
 }
 
