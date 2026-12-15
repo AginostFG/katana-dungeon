@@ -44,8 +44,8 @@ public static class Step7ParrySetup
             Undo.RegisterCreatedObjectUndo(parryIndGo, "Create ParryIndicator");
             parryIndGo.name = "ParryIndicator";
             parryIndGo.transform.SetParent(playerGo.transform, false);
-            parryIndGo.transform.localPosition = new Vector3(0f, 1.25f, 0.52f);
-            parryIndGo.transform.localScale = new Vector3(0.45f, 0.45f, 0.08f);
+            parryIndGo.transform.localPosition = new Vector3(0f, 1.28f, 0.45f);
+            parryIndGo.transform.localScale = new Vector3(0.24f, 0.24f, 0.05f);
 
             Collider col = parryIndGo.GetComponent<Collider>();
             if (col != null)
@@ -54,6 +54,9 @@ public static class Step7ParrySetup
         else
         {
             parryIndGo = parryIndTr.gameObject;
+            Undo.RecordObject(parryIndGo.transform, "Refine ParryIndicator size");
+            parryIndGo.transform.localPosition = new Vector3(0f, 1.28f, 0.45f);
+            parryIndGo.transform.localScale = new Vector3(0.24f, 0.24f, 0.05f);
         }
 
         Renderer parryRend = parryIndGo.GetComponent<Renderer>();
@@ -104,21 +107,161 @@ public static class Step7ParrySetup
             EditorUtility.SetDirty(enemy);
         }
 
-        // 3. Opcional: si el usuario descargo una animacion de bloqueo (*Block*.fbx), conectarla en AC_Player
+        // 3. Conectar animacion de Parry (Player_Hero@Great Sword Blocking.fbx o cualquier *Block*.fbx) en AC_Player
         bool wiredBlockClip = TryWireOptionalBlockAnimation();
+
+        // 4. Ajustar camara al hombro estilo Resident Evil Requiem
+        bool cameraAdjusted = ConfigureResidentEvilShoulderCamera(playerGo.transform);
 
         AssetDatabase.SaveAssets();
         EditorSceneManager.MarkSceneDirty(playerGo.scene);
         EditorSceneManager.SaveOpenScenes();
 
         string animNote = wiredBlockClip
-            ? $" Se conecto automaticamente el estado '{ParryStateName}' en AC_Player."
-            : " (Sin animacion de bloqueo descargada aun: el Parry funciona igual con feedback visual cian/dorado).";
+            ? $" Se conecto la animacion '{ParryStateName}' en AC_Player."
+            : " (No se encontro clip *Block*.fbx en Assets/_Project/Animations/Player/).";
+        string camNote = cameraAdjusted
+            ? " Camara al hombro acercada al estilo Resident Evil Requiem."
+            : " (No se encontro FreeLook Camera en la escena para ajustar la camara).";
 
         Debug.Log(
-            $"[Step7Setup] ¡Paso 7 (Sistema de Parry) configurado en Player y {enemies.Length} enemigo(s)!{animNote} " +
-            "Pulsa Play: Clic Derecho justo antes del golpe del esqueleto para hacer Parry, y luego Clic Izquierdo para Contraataque."
+            $"[Step7Setup] ¡Paso 7 (Sistema de Parry) actualizado en Player y {enemies.Length} enemigo(s)!{animNote}{camNote}"
         );
+    }
+
+    [MenuItem("Tools/KatanaDungeon/Ajustar Camara al Hombro (Estilo RE Requiem)")]
+    public static void MenuConfigureResidentEvilCamera()
+    {
+        PlayerCombat playerCombat = Object.FindAnyObjectByType<PlayerCombat>();
+        Transform playerRoot = playerCombat != null ? playerCombat.transform : null;
+        if (ConfigureResidentEvilShoulderCamera(playerRoot))
+        {
+            EditorSceneManager.SaveOpenScenes();
+            Debug.Log("[Step7Setup] Camara al hombro estilo Resident Evil Requiem aplicada y escena guardada.");
+        }
+        else
+        {
+            Debug.LogWarning("[Step7Setup] No se encontro 'FreeLook Camera' en la escena actual.");
+        }
+    }
+
+    private static bool ConfigureResidentEvilShoulderCamera(Transform playerRoot)
+    {
+        // 1. Ajustar altura de CameraTarget a la altura de pecho/hombro del heroe (1.46 m)
+        if (playerRoot != null)
+        {
+            Transform camTarget = playerRoot.Find("CameraTarget");
+            if (camTarget != null)
+            {
+                Undo.RecordObject(camTarget, "Adjust CameraTarget height for RE Requiem OTS");
+                camTarget.localPosition = new Vector3(0f, 1.46f, 0f);
+                EditorUtility.SetDirty(camTarget);
+            }
+        }
+
+        // 2. Localizar la camara virtual de Cinemachine 3 (FreeLook Camera o cualquier CinemachineCamera)
+        GameObject camGo = GameObject.Find("FreeLook Camera");
+        Component cmCamera = null;
+        Component orbitalFollow = null;
+        Component rotComposer = null;
+
+        if (camGo == null)
+        {
+            foreach (MonoBehaviour mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+            {
+                if (mb != null && mb.GetType().Name == "CinemachineCamera")
+                {
+                    camGo = mb.gameObject;
+                    break;
+                }
+            }
+        }
+
+        if (camGo == null)
+            return false;
+
+        foreach (Component comp in camGo.GetComponents<Component>())
+        {
+            if (comp == null) continue;
+            string typeName = comp.GetType().Name;
+            if (typeName == "CinemachineCamera") cmCamera = comp;
+            else if (typeName == "CinemachineOrbitalFollow") orbitalFollow = comp;
+            else if (typeName == "CinemachineRotationComposer") rotComposer = comp;
+        }
+
+        bool modified = false;
+
+        // Lente cinematografica mas cerrada (FOV 52°, NearClip 0.1 para evitar recortes del hombro)
+        if (cmCamera != null)
+        {
+            Undo.RecordObject(cmCamera, "RE Requiem Lens Settings");
+            SerializedObject so = new SerializedObject(cmCamera);
+            SetFloatProp(so, "Lens.FieldOfView", 52f);
+            SetFloatProp(so, "Lens.NearClipPlane", 0.1f);
+            so.ApplyModifiedProperties();
+            EditorUtility.SetDirty(cmCamera);
+            modified = true;
+        }
+
+        // Orbita cercana al hombro (~1.85 m en lugar de 4 m) y altura de ojos/hombro
+        if (orbitalFollow != null)
+        {
+            Undo.RecordObject(orbitalFollow, "RE Requiem Orbital Distance");
+            SerializedObject so = new SerializedObject(orbitalFollow);
+
+            SetFloatProp(so, "Orbits.Top.Radius", 1.55f);
+            SetFloatProp(so, "Orbits.Top.Height", 1.35f);
+
+            SetFloatProp(so, "Orbits.Center.Radius", 1.85f);
+            SetFloatProp(so, "Orbits.Center.Height", 0.14f);
+
+            SetFloatProp(so, "Orbits.Bottom.Radius", 1.35f);
+            SetFloatProp(so, "Orbits.Bottom.Height", -0.58f);
+
+            SetFloatProp(so, "VerticalAxis.Value", 10f);
+            SetFloatProp(so, "VerticalAxis.Center", 10f);
+            SetVector2Prop(so, "VerticalAxis.Range", new Vector2(-12f, 42f));
+
+            // Damping mas firme y responsivo para combate cercano y parries
+            SetVector3Prop(so, "TrackerSettings.PositionDamping", new Vector3(0.12f, 0.15f, 0.12f));
+
+            so.ApplyModifiedProperties();
+            EditorUtility.SetDirty(orbitalFollow);
+            modified = true;
+        }
+
+        // Composicion sobre el hombro derecho: heroe en el tercio inferior-izquierdo de pantalla
+        if (rotComposer != null)
+        {
+            Undo.RecordObject(rotComposer, "RE Requiem Shoulder Framing");
+            SerializedObject so = new SerializedObject(rotComposer);
+            SetVector2Prop(so, "Composition.ScreenPosition", new Vector2(-0.20f, 0.06f));
+            SetVector2Prop(so, "Damping", new Vector2(0.15f, 0.15f));
+            so.ApplyModifiedProperties();
+            EditorUtility.SetDirty(rotComposer);
+            modified = true;
+        }
+
+        EditorSceneManager.MarkSceneDirty(camGo.scene);
+        return modified;
+    }
+
+    private static void SetFloatProp(SerializedObject so, string propPath, float val)
+    {
+        SerializedProperty p = so.FindProperty(propPath);
+        if (p != null) p.floatValue = val;
+    }
+
+    private static void SetVector2Prop(SerializedObject so, string propPath, Vector2 val)
+    {
+        SerializedProperty p = so.FindProperty(propPath);
+        if (p != null) p.vector2Value = val;
+    }
+
+    private static void SetVector3Prop(SerializedObject so, string propPath, Vector3 val)
+    {
+        SerializedProperty p = so.FindProperty(propPath);
+        if (p != null) p.vector3Value = val;
     }
 
     private static bool TryWireOptionalBlockAnimation()
@@ -181,8 +324,47 @@ public static class Step7ParrySetup
             blockState = sm.AddState(ParryStateName, new Vector3(520, -140, 0));
 
         blockState.motion = blockClip;
+
+        // Añadir transiciones de salida limpias hacia Run / Idle si aun no existen
+        AnimatorState idleState = null;
+        AnimatorState runState = null;
+        foreach (ChildAnimatorState child in sm.states)
+        {
+            if (child.state.name == "Great Sword Idle") idleState = child.state;
+            else if (child.state.name == "Great Sword Run") runState = child.state;
+        }
+
+        if (runState != null && !HasTransitionTo(blockState, runState))
+        {
+            AnimatorStateTransition toRun = blockState.AddTransition(runState);
+            toRun.hasExitTime = true;
+            toRun.exitTime = 0.72f;
+            toRun.duration = 0.10f;
+            toRun.interruptionSource = TransitionInterruptionSource.Destination;
+            toRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
+        }
+
+        if (idleState != null && !HasTransitionTo(blockState, idleState))
+        {
+            AnimatorStateTransition toIdle = blockState.AddTransition(idleState);
+            toIdle.hasExitTime = true;
+            toIdle.exitTime = 0.85f;
+            toIdle.duration = 0.12f;
+            toIdle.interruptionSource = TransitionInterruptionSource.Destination;
+        }
+
         EditorUtility.SetDirty(controller);
         return true;
+    }
+
+    private static bool HasTransitionTo(AnimatorState source, AnimatorState target)
+    {
+        foreach (AnimatorStateTransition t in source.transitions)
+        {
+            if (t.destinationState == target)
+                return true;
+        }
+        return false;
     }
 
     private static Material CreateOrUpdateEmissiveMaterial(string name, string hex, string emissiveHex, float emissionIntensity)

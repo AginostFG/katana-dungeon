@@ -31,6 +31,7 @@ public class PlayerParry : MonoBehaviour
     [Tooltip("Estado opcional en AC_Player (ej. 'Great Sword Blocking'). Si no existe, el parry sigue funcionando igual.")]
     [SerializeField] private string parryStateName = "Great Sword Blocking";
     [SerializeField] private float parryBlendDuration = 0.05f;
+    [SerializeField] private float parrySuccessAnimHold = 0.16f;
     [SerializeField] private string parryExitStateName = "Great Sword Idle";
     [SerializeField] private float parryExitBlendDuration = 0.10f;
 
@@ -76,6 +77,7 @@ public class PlayerParry : MonoBehaviour
     private float postParryInvulnTimer;
     private float counterWindowTimer;
     private float successFlashTimer;
+    private float successAnimHoldTimer;
     private bool parrySucceededInCurrentStance;
     private Transform lastParriedTarget;
 
@@ -134,6 +136,16 @@ public class PlayerParry : MonoBehaviour
                 lastParriedTarget = null;
         }
 
+        if (successAnimHoldTimer > 0f)
+        {
+            successAnimHoldTimer -= dt;
+            if (successAnimHoldTimer <= 0f)
+            {
+                if (playerCombat == null || !playerCombat.IsAttacking)
+                    ExitOptionalParryState();
+            }
+        }
+
         if (parryAction.WasPressedThisFrame())
         {
             TryStartParry();
@@ -170,6 +182,7 @@ public class PlayerParry : MonoBehaviour
         }
 
         parrySucceededInCurrentStance = false;
+        successAnimHoldTimer = 0f;
         parryWindowTimer = parryWindowDuration;
         parryRecoveryTimer = 0f;
         cooldownTimer = parryCooldown;
@@ -257,7 +270,9 @@ public class PlayerParry : MonoBehaviour
         postParryInvulnTimer = postParryInvulnerability;
 
         SetParryIndicatorActive(false);
-        ExitOptionalParryState();
+        // Mantiene brevemente la pose de guardia/desvio para que el choque se sienta visualmente;
+        // si el jugador pulsa Clic Izquierdo (Riposte) o Dash, se interrumpe al instante.
+        successAnimHoldTimer = parrySuccessAnimHold;
 
         // Girar automaticamente hacia el atacante desviado para preparar el Contraataque
         Transform attackerRoot = damageInfo.attacker != null ? damageInfo.attacker.transform.root : null;
@@ -321,6 +336,7 @@ public class PlayerParry : MonoBehaviour
 
         parryWindowTimer = 0f;
         parryRecoveryTimer = 0f;
+        successAnimHoldTimer = 0f;
         SetParryIndicatorActive(false);
 
         if (successFlashTimer <= 0f)
