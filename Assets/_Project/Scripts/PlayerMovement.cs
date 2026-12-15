@@ -79,6 +79,9 @@ public class PlayerMovement : MonoBehaviour
 
     private void Update()
     {
+        if (!GameStateManager.IsGameplayActive)
+            return;
+
         if (cooldownTimer > 0f)
             cooldownTimer -= Time.deltaTime;
 

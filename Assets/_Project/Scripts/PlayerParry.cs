@@ -48,6 +48,8 @@ public class PlayerParry : MonoBehaviour
     public bool IsPostParryInvulnerable => postParryInvulnTimer > 0f;
     public bool HasCounterReady => counterWindowTimer > 0f;
     public Transform LastParriedTarget => lastParriedTarget;
+    public float ParryCooldownNormalized => parryCooldown > 0.001f ? 1f - Mathf.Clamp01(cooldownTimer / parryCooldown) : 1f;
+    public float CounterWindowNormalized => counterWindowDuration > 0.001f ? Mathf.Clamp01(counterWindowTimer / counterWindowDuration) : 0f;
 
     // Eventos listos para Paso 8 (Hitstop, chispas, camara, audio) y Paso 9 (UI)
     public event Action OnParryStarted;
@@ -121,6 +123,9 @@ public class PlayerParry : MonoBehaviour
 
     private void Update()
     {
+        if (!GameStateManager.IsGameplayActive)
+            return;
+
         float dt = Time.deltaTime;
 
         if (cooldownTimer > 0f)

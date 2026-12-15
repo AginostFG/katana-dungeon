@@ -136,6 +136,9 @@ public class PlayerCombat : MonoBehaviour
 
     private void Update()
     {
+        if (!GameStateManager.IsGameplayActive)
+            return;
+
         if (animator == null || comboAttacks == null || comboAttacks.Length == 0)
             return;
 

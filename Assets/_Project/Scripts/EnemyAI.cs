@@ -43,6 +43,14 @@ public class EnemyAI : MonoBehaviour
     public bool IsTelegraphing => currentState == EnemyState.Telegraph;
     public bool IsAttacking => currentState == EnemyState.Attack;
     public bool IsParryStaggered { get; private set; }
+    public float ParryStaggerNormalized =>
+        (currentState == EnemyState.Staggered && IsParryStaggered && currentStaggerTotal > 0.01f)
+            ? Mathf.Clamp01(stateTimer / currentStaggerTotal)
+            : 0f;
+    public float TelegraphNormalized =>
+        (currentState == EnemyState.Telegraph && telegraphDuration > 0.01f)
+            ? 1f - Mathf.Clamp01(stateTimer / telegraphDuration)
+            : 0f;
 
     public event Action<float> OnParryStaggered;
 
@@ -55,6 +63,7 @@ public class EnemyAI : MonoBehaviour
 
     private EnemyState currentState = EnemyState.Idle;
     private float stateTimer;
+    private float currentStaggerTotal;
     private bool warnedNoNavMesh;
 
     private int idleStateHash;
@@ -115,6 +124,9 @@ public class EnemyAI : MonoBehaviour
 
     private void Update()
     {
+        if (!GameStateManager.IsGameplayActive)
+            return;
+
         if (currentState == EnemyState.Dead)
             return;
 
@@ -335,7 +347,8 @@ public class EnemyAI : MonoBehaviour
 
         DisableHitbox();
         IsParryStaggered = true;
-        stateTimer = Mathf.Max(0.25f, duration);
+        currentStaggerTotal = Mathf.Max(0.25f, duration);
+        stateTimer = currentStaggerTotal;
         EnterState(EnemyState.Staggered);
         SetStaggerVisual(true);
         OnParryStaggered?.Invoke(stateTimer);
