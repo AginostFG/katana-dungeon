@@ -23,7 +23,7 @@ public class WeaponHitbox : MonoBehaviour
     private float currentDamage;
     private int currentComboStep;
     private bool currentIsCounterAttack;
-    private Transform ownerRoot;
+    private Transform ownerTransform;
 
     private void Reset()
     {
@@ -58,7 +58,9 @@ public class WeaponHitbox : MonoBehaviour
             ConfigurePhysicsComponents();
 
         currentDamage = damage;
-        ownerRoot = owner != null ? owner.transform.root : transform.root;
+        // Guardamos el transform exacto del actor (Player o Enemy_Skeleton_X), NO transform.root,
+        // porque en escenas organizadas por carpetas (ej. Enemigos_Mazmorra) transform.root apuntaria a la carpeta!
+        ownerTransform = owner != null ? owner.transform : transform;
         currentComboStep = comboStep;
         currentIsCounterAttack = isCounterAttack;
 
@@ -89,7 +91,13 @@ public class WeaponHitbox : MonoBehaviour
         if (!isActive || other == null)
             return;
 
-        if (ownerRoot != null && other.transform.root == ownerRoot)
+        if (ownerTransform != null && other.transform.IsChildOf(ownerTransform))
+            return;
+
+        // Evitar fuego amigo entre enemigos sin depender de transform.root
+        if (ownerTransform != null &&
+            ownerTransform.GetComponentInParent<EnemyAI>() != null &&
+            other.GetComponentInParent<EnemyAI>() != null)
             return;
 
         IDamageable damageable = other.GetComponentInParent<IDamageable>();
@@ -101,19 +109,19 @@ public class WeaponHitbox : MonoBehaviour
             return;
 
         Vector3 hitPoint = other.ClosestPoint(transform.position);
-        Vector3 hitDirection = other.transform.position - (ownerRoot != null ? ownerRoot.position : transform.position);
+        Vector3 hitDirection = other.transform.position - (ownerTransform != null ? ownerTransform.position : transform.position);
         hitDirection.y = 0f;
 
         if (hitDirection.sqrMagnitude > 0.0001f)
             hitDirection.Normalize();
         else
-            hitDirection = ownerRoot != null ? ownerRoot.forward : transform.forward;
+            hitDirection = ownerTransform != null ? ownerTransform.forward : transform.forward;
 
         DamageInfo info = new DamageInfo(
             currentDamage,
             hitPoint,
             hitDirection,
-            ownerRoot != null ? ownerRoot.gameObject : gameObject,
+            ownerTransform != null ? ownerTransform.gameObject : gameObject,
             currentComboStep,
             currentIsCounterAttack
         );

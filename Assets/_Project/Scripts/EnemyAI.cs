@@ -39,6 +39,12 @@ public class EnemyAI : MonoBehaviour
     [SerializeField] private string impactStateName = "Impact";
     [SerializeField] private string deathStateName = "Death";
 
+    [Header("Coordinacion Multi-Enemigo (Turno Justo de Parry)")]
+    [Tooltip("Evita que dos enemigos ataquen exactamente en el mismo milisegundo.")]
+    [SerializeField] private bool useSharedAttackToken = true;
+    [SerializeField] private float waitTurnCheckInterval = 0.35f;
+    [SerializeField] private float globalTokenCooldown = 0.65f;
+
     public EnemyState CurrentState => currentState;
     public bool IsTelegraphing => currentState == EnemyState.Telegraph;
     public bool IsAttacking => currentState == EnemyState.Attack;
@@ -55,6 +61,15 @@ public class EnemyAI : MonoBehaviour
     public event Action<float> OnParryStaggered;
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
+    private static EnemyAI activeAttackerToken;
+    private static float nextGlobalAttackAllowedTime;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticToken()
+    {
+        activeAttackerToken = null;
+        nextGlobalAttackAllowedTime = 0f;
+    }
 
     private EnemyHealth enemyHealth;
     private NavMeshAgent agent;
@@ -64,6 +79,7 @@ public class EnemyAI : MonoBehaviour
     private EnemyState currentState = EnemyState.Idle;
     private float stateTimer;
     private float currentStaggerTotal;
+    private float turnWaitTimer;
     private bool warnedNoNavMesh;
 
     private int idleStateHash;
@@ -120,6 +136,7 @@ public class EnemyAI : MonoBehaviour
         DisableHitbox();
         SetTelegraphVisual(false);
         SetStaggerVisual(false);
+        ReleaseAttackToken();
     }
 
     private void Update()
@@ -185,7 +202,27 @@ public class EnemyAI : MonoBehaviour
 
         if (dist <= attackRange)
         {
-            EnterState(EnemyState.Telegraph);
+            if (turnWaitTimer > 0f)
+            {
+                turnWaitTimer -= Time.deltaTime;
+                StopMovement();
+                SetAnimatorSpeed(0f);
+                FacePlayer(turnSpeed);
+                return;
+            }
+
+            if (TryClaimAttackToken())
+            {
+                EnterState(EnemyState.Telegraph);
+            }
+            else
+            {
+                // Otro enemigo ya esta telegrafiando/atacando: mantenemos presion visual sin solapar golpes
+                turnWaitTimer = waitTurnCheckInterval;
+                StopMovement();
+                SetAnimatorSpeed(0f);
+                FacePlayer(turnSpeed);
+            }
             return;
         }
 
@@ -265,6 +302,10 @@ public class EnemyAI : MonoBehaviour
 
         DisableHitbox();
         SetTelegraphVisual(false);
+        if (nextState != EnemyState.Telegraph && nextState != EnemyState.Attack)
+        {
+            ReleaseAttackToken();
+        }
         if (nextState != EnemyState.Staggered)
         {
             IsParryStaggered = false;
@@ -421,6 +462,32 @@ public class EnemyAI : MonoBehaviour
     {
         if (staggerIndicator != null)
             staggerIndicator.SetActive(active);
+    }
+
+    private bool TryClaimAttackToken()
+    {
+        if (!useSharedAttackToken)
+            return true;
+
+        if (Time.time < nextGlobalAttackAllowedTime && activeAttackerToken != this)
+            return false;
+
+        if (activeAttackerToken == null || !activeAttackerToken.isActiveAndEnabled || activeAttackerToken.currentState == EnemyState.Dead)
+        {
+            activeAttackerToken = this;
+            return true;
+        }
+
+        return activeAttackerToken == this;
+    }
+
+    private void ReleaseAttackToken()
+    {
+        if (activeAttackerToken == this)
+        {
+            activeAttackerToken = null;
+            nextGlobalAttackAllowedTime = Time.time + globalTokenCooldown;
+        }
     }
 
     private bool CanUseNavMesh => agent != null && agent.enabled && agent.isOnNavMesh;

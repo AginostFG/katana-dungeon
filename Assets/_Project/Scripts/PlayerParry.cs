@@ -279,24 +279,29 @@ public class PlayerParry : MonoBehaviour
         // si el jugador pulsa Clic Izquierdo (Riposte) o Dash, se interrumpe al instante.
         successAnimHoldTimer = parrySuccessAnimHold;
 
-        // Girar automaticamente hacia el atacante desviado para preparar el Contraataque
-        Transform attackerRoot = damageInfo.attacker != null ? damageInfo.attacker.transform.root : null;
-        if (attackerRoot != null)
+        // Identificar al atacante exacto (sin usar .transform.root por si los enemigos estan agrupados bajo una carpeta)
+        EnemyAI enemyAI = damageInfo.attacker != null
+            ? (damageInfo.attacker.GetComponentInParent<EnemyAI>() ?? damageInfo.attacker.GetComponentInChildren<EnemyAI>())
+            : null;
+        Transform attackerTransform = enemyAI != null
+            ? enemyAI.transform
+            : (damageInfo.attacker != null ? damageInfo.attacker.transform : null);
+
+        if (attackerTransform != null)
         {
-            Vector3 toAttacker = attackerRoot.position - transform.position;
+            Vector3 toAttacker = attackerTransform.position - transform.position;
             toAttacker.y = 0f;
             if (toAttacker.sqrMagnitude > 0.001f)
                 transform.rotation = Quaternion.LookRotation(toAttacker.normalized);
 
-            EnemyAI enemyAI = attackerRoot.GetComponentInChildren<EnemyAI>();
             if (enemyAI != null)
             {
                 enemyAI.ApplyParryStagger(parryStaggerDuration);
             }
         }
 
-        // Abrir ventana de Contraataque (Riposte)
-        lastParriedTarget = attackerRoot;
+        // Abrir ventana de Contraataque (Riposte) apuntando exactamente al enemigo desviado
+        lastParriedTarget = attackerTransform;
         counterWindowTimer = counterWindowDuration;
 
         // Flash dorado temporal hasta añadir chispas y hitstop en Paso 8
@@ -307,7 +312,7 @@ public class PlayerParry : MonoBehaviour
         OnCounterWindowOpened?.Invoke(lastParriedTarget);
 
         Debug.Log(
-            $"[PlayerParry] ¡PARRY PERFECTO contra {attackerRoot?.name ?? "Enemigo"}! " +
+            $"[PlayerParry] ¡PARRY PERFECTO contra {attackerTransform?.name ?? "Enemigo"}! " +
             $"Daño anulado, enemigo aturdido {parryStaggerDuration:0.0}s. Pulsa Clic Izquierdo para CONTRAATAQUE!",
             this
         );

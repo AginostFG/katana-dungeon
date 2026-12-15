@@ -290,6 +290,9 @@ public class CombatHUDController : MonoBehaviour
         if (string.IsNullOrEmpty(rawName))
             return "ENEMIGO";
 
+        if (rawName.Contains("Champion") || rawName.Contains("Campeon"))
+            return "CAMPEON ESQUELETO";
+
         if (rawName.Contains("Skeleton"))
             return "GUERRERO ESQUELETO";
 
