@@ -124,6 +124,8 @@ public class CombatFeedbackManager : MonoBehaviour
                 enemyAIs[i].OnPostureBroken += HandleEnemyPostureBroken;
             }
         }
+        DestructibleProp.OnAnyPropDestroyed += HandlePropDestroyed;
+        HealFlaskPickup.OnAnyPickupCollected += HandleFlaskPickupCollected;
     }
 
     private void UnbindCombatActors()
@@ -175,6 +177,8 @@ public class CombatFeedbackManager : MonoBehaviour
                 }
             }
         }
+        DestructibleProp.OnAnyPropDestroyed -= HandlePropDestroyed;
+        HealFlaskPickup.OnAnyPickupCollected -= HandleFlaskPickupCollected;
     }
 
     private void HandlePlayerAttackStarted(int comboStep, bool isCounterAttack)
@@ -290,6 +294,26 @@ public class CombatFeedbackManager : MonoBehaviour
             audioController.PlayPostureBreak();
 
         TriggerDirectionalShake(transform.position, Vector3.down, parryShake * 1.15f);
+    }
+
+    private void HandlePropDestroyed(Vector3 position, DestructibleMaterialType type)
+    {
+        if (audioController != null)
+            audioController.PlayPropBreak(type);
+
+        if (vfxController != null)
+            vfxController.PlayHitSparks(position, Vector3.up, isHeavy: false, isCounterAttack: false);
+
+        TriggerDirectionalShake(position, Vector3.down, normalHitShake * 0.65f);
+    }
+
+    private void HandleFlaskPickupCollected(Vector3 position)
+    {
+        if (audioController != null)
+            audioController.PlayFlaskPickup();
+
+        if (vfxController != null)
+            vfxController.PlayHealBurst(position);
     }
 
     private void TriggerDirectionalShake(Vector3 position, Vector3 direction, float force)

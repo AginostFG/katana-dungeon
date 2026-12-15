@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 39ecb556a8c4fa645a979c23a61e12e3, type: 3}
+  m_Name: EnemyStats_Champion
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyStatsSO
+  displayName: CAMPEON ESQUELETO
+  modelScale: 1.18
+  maxHealth: 160
+  moveSpeed: 3.4
+  detectionRange: 11.5
+  loseTargetRange: 22
+  attackRange: 2.15
+  attackDamage: 24
+  telegraphDuration: 0.62
+  recoverDuration: 0.85
+  canUseUnparryableAttack: 1
+  unparryableChance: 0.45
+  unparryableTelegraphDuration: 0.85
+  unparryableDamageMultiplier: 1.45
+  maxPosture: 100
+  postureDamagePerParry: 50
+  postureDamagePerHit: 12
+  postureRegenDelay: 3.5
+  postureRegenRate: 10

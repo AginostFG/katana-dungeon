@@ -19,6 +19,9 @@ public class CombatAudioController : MonoBehaviour
     [SerializeField] private AudioClip unparryableWarnClip;
     [SerializeField] private AudioClip postureBreakClip;
     [SerializeField] private AudioClip healFlaskClip;
+    [SerializeField] private AudioClip woodBreakClip;
+    [SerializeField] private AudioClip ceramicBreakClip;
+    [SerializeField] private AudioClip flaskPickupClip;
 
     [Header("Volumen y Variacion")]
     [Range(0f, 1f)] [SerializeField] private float masterVolume = 0.85f;
@@ -108,6 +111,17 @@ public class CombatAudioController : MonoBehaviour
     public void PlayHealFlask()
     {
         PlayClip(healFlaskClip, 0.88f, 1.0f, 0.03f);
+    }
+
+    public void PlayPropBreak(DestructibleMaterialType type)
+    {
+        AudioClip clip = type == DestructibleMaterialType.Ceramic ? ceramicBreakClip : woodBreakClip;
+        PlayClip(clip, 0.82f, 1.0f, 0.08f);
+    }
+
+    public void PlayFlaskPickup()
+    {
+        PlayClip(flaskPickupClip, 0.85f, 1.02f, 0.03f);
     }
 
     private void PlayClip(AudioClip clip, float volumeScale, float basePitch, float pitchJitter)

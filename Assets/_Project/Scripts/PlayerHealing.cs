@@ -128,6 +128,19 @@ public class PlayerHealing : MonoBehaviour
         Debug.Log($"[PlayerHealing] Frasco usado (+{healAmount:0} HP). Frascos restantes: {currentFlasks}/{maxFlasks}", this);
     }
 
+    /// <summary>
+    /// Añade cargas de frasco hasta maxFlasks (usado por pickups de barriles/vasijas).
+    /// </summary>
+    public bool AddFlask(int amount = 1)
+    {
+        if (amount <= 0 || currentFlasks >= maxFlasks)
+            return false;
+
+        currentFlasks = Mathf.Min(maxFlasks, currentFlasks + amount);
+        OnFlasksChanged?.Invoke(currentFlasks, maxFlasks);
+        return true;
+    }
+
     private void TriggerHealFlash()
     {
         if (renderers == null || renderers.Length == 0)

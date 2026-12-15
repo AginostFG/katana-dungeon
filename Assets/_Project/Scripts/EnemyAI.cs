@@ -16,6 +16,9 @@ public enum EnemyState
 [RequireComponent(typeof(EnemyHealth))]
 public class EnemyAI : MonoBehaviour
 {
+    [Header("Datos (ScriptableObject Opcional)")]
+    [SerializeField] private EnemyStatsSO statsProfile;
+
     [Header("Deteccion y Movimiento")]
     [SerializeField] private float detectionRange = 12f;
     [SerializeField] private float loseTargetRange = 18f;
@@ -62,6 +65,9 @@ public class EnemyAI : MonoBehaviour
     [SerializeField] private float globalTokenCooldown = 0.65f;
 
     public EnemyState CurrentState => currentState;
+    public string DisplayName => statsProfile != null && !string.IsNullOrEmpty(statsProfile.displayName)
+        ? statsProfile.displayName
+        : string.Empty;
     public bool IsTelegraphing => currentState == EnemyState.Telegraph;
     public bool IsAttacking => currentState == EnemyState.Attack;
     public bool IsCurrentAttackUnparryable => isCurrentAttackUnparryable;
@@ -116,6 +122,8 @@ public class EnemyAI : MonoBehaviour
 
     private void Awake()
     {
+        ApplyStatsProfile();
+
         enemyHealth = GetComponent<EnemyHealth>();
         agent = GetComponent<NavMeshAgent>();
         animator = GetComponentInChildren<Animator>();
@@ -135,6 +143,34 @@ public class EnemyAI : MonoBehaviour
         SetUnparryableVisual(false);
         SetStaggerVisual(false);
         DisableHitbox();
+    }
+
+    private void ApplyStatsProfile()
+    {
+        if (statsProfile == null)
+            return;
+
+        detectionRange = statsProfile.detectionRange;
+        loseTargetRange = statsProfile.loseTargetRange;
+        attackRange = statsProfile.attackRange;
+        moveSpeed = statsProfile.moveSpeed;
+        attackDamage = statsProfile.attackDamage;
+        telegraphDuration = statsProfile.telegraphDuration;
+        recoverDuration = statsProfile.recoverDuration;
+
+        canUseUnparryableAttack = statsProfile.canUseUnparryableAttack;
+        unparryableChance = statsProfile.unparryableChance;
+        unparryableTelegraphDuration = statsProfile.unparryableTelegraphDuration;
+        unparryableDamageMultiplier = statsProfile.unparryableDamageMultiplier;
+
+        maxPosture = statsProfile.maxPosture;
+        postureDamagePerParry = statsProfile.postureDamagePerParry;
+        postureDamagePerHit = statsProfile.postureDamagePerHit;
+        postureRegenDelay = statsProfile.postureRegenDelay;
+        postureRegenRate = statsProfile.postureRegenRate;
+
+        if (statsProfile.modelScale > 0.1f)
+            transform.localScale = Vector3.one * statsProfile.modelScale;
     }
 
     private void Start()

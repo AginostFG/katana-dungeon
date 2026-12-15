@@ -436,7 +436,12 @@ public class CombatHUDController : MonoBehaviour
                     enemyGhostRatio = enemyHpRatio;
 
                 if (enemyNameText != null)
-                    enemyNameText.text = FormatEnemyDisplayName(trackedEnemyHealth.name);
+                {
+                    string profileName = trackedEnemyAI != null ? trackedEnemyAI.DisplayName : string.Empty;
+                    enemyNameText.text = !string.IsNullOrEmpty(profileName)
+                        ? profileName
+                        : FormatEnemyDisplayName(trackedEnemyHealth.name);
+                }
             }
         }
     }

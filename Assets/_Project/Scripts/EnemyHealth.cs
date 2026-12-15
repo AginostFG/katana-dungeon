@@ -3,6 +3,9 @@ using UnityEngine;
 
 public class EnemyHealth : MonoBehaviour, IDamageable
 {
+    [Header("Datos (ScriptableObject Opcional)")]
+    [SerializeField] private EnemyStatsSO statsProfile;
+
     [Header("Salud")]
     [SerializeField] private float maxHealth = 100f;
 
@@ -30,6 +33,9 @@ public class EnemyHealth : MonoBehaviour, IDamageable
 
     private void Awake()
     {
+        if (statsProfile != null)
+            maxHealth = Mathf.Max(1f, statsProfile.maxHealth);
+
         currentHealth = maxHealth;
         renderers = GetComponentsInChildren<Renderer>();
         propertyBlock = new MaterialPropertyBlock();
