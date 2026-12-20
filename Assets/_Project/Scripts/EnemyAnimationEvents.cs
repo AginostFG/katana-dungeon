@@ -7,29 +7,34 @@ using UnityEngine;
 public class EnemyAnimationEvents : MonoBehaviour
 {
     private EnemyAI enemyAI;
+    private SkeletonArcherAI archerAI;
 
     private void Awake()
     {
         enemyAI = GetComponentInParent<EnemyAI>();
+        archerAI = GetComponentInParent<SkeletonArcherAI>();
 
-        if (enemyAI == null)
+        if (enemyAI == null && archerAI == null)
         {
-            Debug.LogWarning("[EnemyAnimationEvents] No se encontro EnemyAI en ningun objeto padre.", this);
+            Debug.LogWarning("[EnemyAnimationEvents] No se encontro EnemyAI ni SkeletonArcherAI en ningun objeto padre.", this);
         }
     }
 
     public void AE_EnableHitbox()
     {
-        enemyAI?.OnEnableHitboxEvent();
+        if (enemyAI != null)
+            enemyAI.OnEnableHitboxEvent();
     }
 
     public void AE_DisableHitbox()
     {
-        enemyAI?.OnDisableHitboxEvent();
+        if (enemyAI != null)
+            enemyAI.OnDisableHitboxEvent();
     }
 
     public void AE_AttackEnd()
     {
-        enemyAI?.OnAttackEndEvent();
+        if (enemyAI != null)
+            enemyAI.OnAttackEndEvent();
     }
 }

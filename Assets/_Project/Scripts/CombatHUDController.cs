@@ -42,6 +42,12 @@ public class CombatHUDController : MonoBehaviour
     [SerializeField] private GameObject counterPromptRoot;
     [SerializeField] private RectTransform counterPromptFill;
 
+    [Header("Banner de Oleadas (Opcional)")]
+    [SerializeField] private GameObject waveBannerRoot;
+    [SerializeField] private Text waveBannerTitleText;
+    [SerializeField] private Text waveBannerSubtitleText;
+    [SerializeField] private float waveBannerDuration = 2.8f;
+
     [Header("Colores de Estado")]
     [SerializeField] private Color parryReadyColor = new Color(0.18f, 0.80f, 0.96f, 1f);
     [SerializeField] private Color parryActiveColor = new Color(0.65f, 0.97f, 1.00f, 1f);
@@ -63,8 +69,10 @@ public class CombatHUDController : MonoBehaviour
     private Camera mainCam;
     private EnemyHealth[] allEnemies;
     private EnemyHealth trackedEnemyHealth;
-    private EnemyAI trackedEnemyAI;
+    private ICombatEnemyHUD trackedEnemyHUD;
     private GameStateManager gameStateManager;
+    private WaveManager waveManager;
+    private float waveBannerTimer;
 
     private float playerHpRatio = 1f;
     private float playerGhostRatio = 1f;
@@ -79,6 +87,7 @@ public class CombatHUDController : MonoBehaviour
         playerLockOn = FindAnyObjectByType<PlayerLockOn>();
         mainCam = Camera.main;
         gameStateManager = FindAnyObjectByType<GameStateManager>();
+        waveManager = FindAnyObjectByType<WaveManager>();
         allEnemies = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
     }
 
@@ -92,6 +101,12 @@ public class CombatHUDController : MonoBehaviour
 
         if (gameStateManager != null)
             gameStateManager.OnEnemiesRemainingChanged += HandleEnemiesRemainingChanged;
+
+        if (waveManager != null)
+        {
+            waveManager.OnWaveStarted += HandleWaveStarted;
+            waveManager.OnWaveProgressChanged += HandleWaveProgressChanged;
+        }
     }
 
     private void OnDisable()
@@ -104,6 +119,12 @@ public class CombatHUDController : MonoBehaviour
 
         if (gameStateManager != null)
             gameStateManager.OnEnemiesRemainingChanged -= HandleEnemiesRemainingChanged;
+
+        if (waveManager != null)
+        {
+            waveManager.OnWaveStarted -= HandleWaveStarted;
+            waveManager.OnWaveProgressChanged -= HandleWaveProgressChanged;
+        }
     }
 
     private void Start()
@@ -128,6 +149,9 @@ public class CombatHUDController : MonoBehaviour
 
         if (lockOnReticleRect != null)
             lockOnReticleRect.gameObject.SetActive(false);
+
+        if (waveBannerRoot != null)
+            waveBannerRoot.SetActive(false);
     }
 
     private void Update()
@@ -145,6 +169,7 @@ public class CombatHUDController : MonoBehaviour
         UpdateFlaskSlotVisuals();
         UpdateEnemyHUD(dt);
         UpdateLockOnReticle();
+        UpdateWaveBanner(dt);
     }
 
     private void HandlePlayerHealthChanged(float current, float max)
@@ -242,35 +267,35 @@ public class CombatHUDController : MonoBehaviour
         if (enemyHealthText != null)
             enemyHealthText.text = $"{Mathf.CeilToInt(trackedEnemyHealth.CurrentHealth)} / {Mathf.CeilToInt(trackedEnemyHealth.MaxHealth)}";
 
-        if (trackedEnemyAI != null)
+        if (trackedEnemyHUD != null)
         {
-            if (trackedEnemyAI.IsParryStaggered)
+            if (trackedEnemyHUD.IsParryStaggered)
             {
-                SetBarFill(enemyPostureFill, trackedEnemyAI.ParryStaggerNormalized);
+                SetBarFill(enemyPostureFill, trackedEnemyHUD.ParryStaggerNormalized);
                 if (enemyPostureImage != null)
                     enemyPostureImage.color = counterGoldColor;
                 if (enemyPostureLabel != null)
                     enemyPostureLabel.text = "POSTURA ROTA — ¡CONTRAATAQUE!";
             }
-            else if (trackedEnemyAI.IsTelegraphing && trackedEnemyAI.IsCurrentAttackUnparryable)
+            else if (trackedEnemyHUD.IsTelegraphing && trackedEnemyHUD.IsCurrentAttackUnparryable)
             {
-                SetBarFill(enemyPostureFill, trackedEnemyAI.TelegraphNormalized);
+                SetBarFill(enemyPostureFill, trackedEnemyHUD.TelegraphNormalized);
                 if (enemyPostureImage != null)
                     enemyPostureImage.color = unparryableRedColor;
                 if (enemyPostureLabel != null)
                     enemyPostureLabel.text = "¡ATAQUE IMPARABLE! — ¡USA DASH!";
             }
-            else if (trackedEnemyAI.IsTelegraphing)
+            else if (trackedEnemyHUD.IsTelegraphing)
             {
-                SetBarFill(enemyPostureFill, trackedEnemyAI.TelegraphNormalized);
+                SetBarFill(enemyPostureFill, trackedEnemyHUD.TelegraphNormalized);
                 if (enemyPostureImage != null)
                     enemyPostureImage.color = telegraphOrangeColor;
                 if (enemyPostureLabel != null)
-                    enemyPostureLabel.text = "¡ATAQUE ENTRANTE! (PREPARA PARRY)";
+                    enemyPostureLabel.text = trackedEnemyHUD.TelegraphWarningText;
             }
             else
             {
-                float postureRatio = trackedEnemyAI.PostureNormalized;
+                float postureRatio = trackedEnemyHUD.PostureNormalized;
                 SetBarFill(enemyPostureFill, postureRatio);
                 if (enemyPostureImage != null)
                     enemyPostureImage.color = postureAmberColor;
@@ -279,9 +304,7 @@ public class CombatHUDController : MonoBehaviour
                     if (postureRatio > 0.01f)
                         enemyPostureLabel.text = $"POSTURA ACUMULADA: {Mathf.RoundToInt(postureRatio * 100f)}%";
                     else
-                        enemyPostureLabel.text = trackedEnemyAI.UsesMultiParryPosture
-                            ? "POSTURA DE JEFE (2 PARRIES PARA ROMPER)"
-                            : "GUARDIA ENEMIGA";
+                        enemyPostureLabel.text = trackedEnemyHUD.IdleGuardLabelText;
                 }
             }
         }
@@ -320,12 +343,12 @@ public class CombatHUDController : MonoBehaviour
 
         if (lockOnReticleImage != null)
         {
-            EnemyAI lockedAI = playerLockOn.CurrentTargetAI;
-            if (lockedAI != null && lockedAI.IsParryStaggered)
+            ICombatEnemyHUD lockedHUD = playerLockOn.CurrentTargetHUD;
+            if (lockedHUD != null && lockedHUD.IsParryStaggered)
                 lockOnReticleImage.color = counterGoldColor;
-            else if (lockedAI != null && lockedAI.IsTelegraphing && lockedAI.IsCurrentAttackUnparryable)
+            else if (lockedHUD != null && lockedHUD.IsTelegraphing && lockedHUD.IsCurrentAttackUnparryable)
                 lockOnReticleImage.color = unparryableRedColor;
-            else if (lockedAI != null && lockedAI.IsTelegraphing)
+            else if (lockedHUD != null && lockedHUD.IsTelegraphing)
                 lockOnReticleImage.color = telegraphOrangeColor;
             else
                 lockOnReticleImage.color = Color.white;
@@ -394,7 +417,7 @@ public class CombatHUDController : MonoBehaviour
         if (allEnemies == null || allEnemies.Length == 0)
         {
             trackedEnemyHealth = null;
-            trackedEnemyAI = null;
+            trackedEnemyHUD = null;
             return;
         }
 
@@ -427,7 +450,7 @@ public class CombatHUDController : MonoBehaviour
         if (best != trackedEnemyHealth)
         {
             trackedEnemyHealth = best;
-            trackedEnemyAI = best != null ? best.GetComponent<EnemyAI>() : null;
+            trackedEnemyHUD = best != null ? best.GetComponent<ICombatEnemyHUD>() : null;
 
             if (trackedEnemyHealth != null)
             {
@@ -437,7 +460,7 @@ public class CombatHUDController : MonoBehaviour
 
                 if (enemyNameText != null)
                 {
-                    string profileName = trackedEnemyAI != null ? trackedEnemyAI.DisplayName : string.Empty;
+                    string profileName = trackedEnemyHUD != null ? trackedEnemyHUD.DisplayName : string.Empty;
                     enemyNameText.text = !string.IsNullOrEmpty(profileName)
                         ? profileName
                         : FormatEnemyDisplayName(trackedEnemyHealth.name);
@@ -446,8 +469,44 @@ public class CombatHUDController : MonoBehaviour
         }
     }
 
+    private void HandleWaveStarted(int waveNumber, int totalWaves, string title, string subtitle)
+    {
+        allEnemies = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
+        RefreshTrackedEnemy(forceSnapGhost: true);
+
+        if (waveBannerRoot != null)
+        {
+            if (waveBannerTitleText != null)
+                waveBannerTitleText.text = $"{title}  ({waveNumber} / {totalWaves})";
+            if (waveBannerSubtitleText != null)
+                waveBannerSubtitleText.text = subtitle;
+
+            waveBannerRoot.SetActive(true);
+            waveBannerTimer = waveBannerDuration;
+        }
+    }
+
+    private void HandleWaveProgressChanged(int waveNumber, int totalWaves, int alive, int total)
+    {
+        if (enemiesRemainingText != null)
+            enemiesRemainingText.text = $"OLEADA {waveNumber}/{totalWaves}  ·  ENEMIGOS: {alive}";
+    }
+
+    private void UpdateWaveBanner(float dt)
+    {
+        if (waveBannerRoot == null || !waveBannerRoot.activeSelf)
+            return;
+
+        waveBannerTimer -= dt;
+        if (waveBannerTimer <= 0f)
+            waveBannerRoot.SetActive(false);
+    }
+
     private void HandleEnemiesRemainingChanged(int alive, int total)
     {
+        if (waveManager != null && waveManager.HasActiveWaves)
+            return; // En modo oleadas lo actualiza HandleWaveProgressChanged
+
         if (enemiesRemainingText != null)
             enemiesRemainingText.text = $"ENEMIGOS: {alive} / {total}";
     }

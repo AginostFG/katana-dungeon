@@ -14,7 +14,7 @@ public enum EnemyState
 }
 
 [RequireComponent(typeof(EnemyHealth))]
-public class EnemyAI : MonoBehaviour
+public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
 {
     [Header("Datos (ScriptableObject Opcional)")]
     [SerializeField] private EnemyStatsSO statsProfile;
@@ -84,10 +84,16 @@ public class EnemyAI : MonoBehaviour
         (currentState == EnemyState.Telegraph && currentTelegraphTotal > 0.01f)
             ? 1f - Mathf.Clamp01(stateTimer / currentTelegraphTotal)
             : 0f;
+    public string TelegraphWarningText => "¡ATAQUE ENTRANTE! (PREPARA PARRY)";
+    public string IdleGuardLabelText => UsesMultiParryPosture
+        ? "POSTURA DE JEFE (2 PARRIES PARA ROMPER)"
+        : "GUARDIA ENEMIGA";
 
     public event Action<float> OnParryStaggered;
     public event Action OnUnparryableTelegraphStarted;
     public event Action<float> OnPostureBroken;
+    public static event Action OnAnyUnparryableTelegraphStarted;
+    public static event Action<float> OnAnyPostureBroken;
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
     private static EnemyAI activeAttackerToken;
@@ -171,6 +177,29 @@ public class EnemyAI : MonoBehaviour
 
         if (statsProfile.modelScale > 0.1f)
             transform.localScale = Vector3.one * statsProfile.modelScale;
+    }
+
+    public void ApplyStatsProfileOverride(EnemyStatsSO profile)
+    {
+        if (profile == null)
+            return;
+
+        statsProfile = profile;
+        ApplyStatsProfile();
+
+        if (agent != null)
+        {
+            agent.speed = moveSpeed;
+            agent.stoppingDistance = Mathf.Max(1.4f, attackRange - 0.35f);
+        }
+    }
+
+    public void AlertToPlayer()
+    {
+        detectionRange = Mathf.Max(detectionRange, 36f);
+        loseTargetRange = Mathf.Max(loseTargetRange, 48f);
+        if (currentState == EnemyState.Idle)
+            EnterState(EnemyState.Chase);
     }
 
     private void Start()
@@ -411,6 +440,7 @@ public class EnemyAI : MonoBehaviour
                 {
                     SetUnparryableVisual(true);
                     OnUnparryableTelegraphStarted?.Invoke();
+                    OnAnyUnparryableTelegraphStarted?.Invoke();
                 }
                 else
                 {
@@ -483,6 +513,7 @@ public class EnemyAI : MonoBehaviour
         {
             ApplyParryStagger(postureBreakStaggerDuration);
             OnPostureBroken?.Invoke(postureBreakStaggerDuration);
+            OnAnyPostureBroken?.Invoke(postureBreakStaggerDuration);
             return true;
         }
 

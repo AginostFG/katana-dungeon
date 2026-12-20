@@ -181,10 +181,14 @@ public class GameMenusController : MonoBehaviour
         int mins = secs / 60;
         int remSecs = secs % 60;
 
+        string extra = gameStateManager.ArrowsDeflectedCount > 0
+            ? $"\nFLECHAS DESVIADAS: {gameStateManager.ArrowsDeflectedCount}"
+            : string.Empty;
+
         return
             $"TIEMPO DE COMBATE: {mins:00}:{remSecs:00}\n" +
             $"PARRIES PERFECTOS: {gameStateManager.PerfectParriesCount}\n" +
-            $"CONTRAATAQUES: {gameStateManager.CounterAttacksCount}";
+            $"CONTRAATAQUES: {gameStateManager.CounterAttacksCount}{extra}";
     }
 
     private static void SetActiveSafe(GameObject go, bool active)

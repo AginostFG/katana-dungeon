@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 39ecb556a8c4fa645a979c23a61e12e3, type: 3}
+  m_Name: EnemyStats_Archer
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyStatsSO
+  displayName: ARQUERO ESQUELETO
+  modelScale: 0.96
+  maxHealth: 75
+  moveSpeed: 3.25
+  detectionRange: 22
+  loseTargetRange: 36
+  attackRange: 14.5
+  attackDamage: 14
+  telegraphDuration: 0.78
+  recoverDuration: 1.45
+  canUseUnparryableAttack: 0
+  unparryableChance: 0
+  unparryableTelegraphDuration: 0.82
+  unparryableDamageMultiplier: 1.45
+  maxPosture: 100
+  postureDamagePerParry: 100
+  postureDamagePerHit: 12
+  postureRegenDelay: 3.5
+  postureRegenRate: 10

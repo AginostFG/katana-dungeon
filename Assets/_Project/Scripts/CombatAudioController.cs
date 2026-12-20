@@ -22,6 +22,10 @@ public class CombatAudioController : MonoBehaviour
     [SerializeField] private AudioClip woodBreakClip;
     [SerializeField] private AudioClip ceramicBreakClip;
     [SerializeField] private AudioClip flaskPickupClip;
+    [SerializeField] private AudioClip bowShootClip;
+    [SerializeField] private AudioClip arrowDeflectClip;
+    [SerializeField] private AudioClip gateChainsClip;
+    [SerializeField] private AudioClip waveHornClip;
 
     [Header("Volumen y Variacion")]
     [Range(0f, 1f)] [SerializeField] private float masterVolume = 0.85f;
@@ -122,6 +126,26 @@ public class CombatAudioController : MonoBehaviour
     public void PlayFlaskPickup()
     {
         PlayClip(flaskPickupClip, 0.85f, 1.02f, 0.03f);
+    }
+
+    public void PlayBowShoot()
+    {
+        PlayClip(bowShootClip, 0.78f, 1.0f, 0.06f);
+    }
+
+    public void PlayArrowDeflect()
+    {
+        PlayClip(arrowDeflectClip, 0.96f, 1.04f, 0.03f);
+    }
+
+    public void PlayGateChains()
+    {
+        PlayClip(gateChainsClip, 0.85f, 1.0f, 0.02f);
+    }
+
+    public void PlayWaveHorn()
+    {
+        PlayClip(waveHornClip, 0.90f, 1.0f, 0.02f);
     }
 
     private void PlayClip(AudioClip clip, float volumeScale, float basePitch, float pitchJitter)

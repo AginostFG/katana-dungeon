@@ -22,6 +22,7 @@ public class EnemyHealth : MonoBehaviour, IDamageable
     public event Action<float, float> OnHealthChanged;
     public event Action<DamageInfo> OnDamaged;
     public event Action OnDied;
+    public static event Action<EnemyHealth> OnAnyEnemyDied;
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -39,6 +40,20 @@ public class EnemyHealth : MonoBehaviour, IDamageable
         currentHealth = maxHealth;
         renderers = GetComponentsInChildren<Renderer>();
         propertyBlock = new MaterialPropertyBlock();
+    }
+
+    public void ApplyStatsProfileOverride(EnemyStatsSO profile)
+    {
+        if (profile == null)
+            return;
+
+        statsProfile = profile;
+        maxHealth = Mathf.Max(1f, profile.maxHealth);
+        if (!IsDead)
+        {
+            currentHealth = maxHealth;
+            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        }
     }
 
     private void Update()
@@ -80,6 +95,7 @@ public class EnemyHealth : MonoBehaviour, IDamageable
         {
             IsDead = true;
             OnDied?.Invoke();
+            OnAnyEnemyDied?.Invoke(this);
             Debug.Log($"[EnemyHealth] {name} ha sido derrotado!", this);
         }
     }

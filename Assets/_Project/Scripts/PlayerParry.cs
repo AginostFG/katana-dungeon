@@ -277,6 +277,46 @@ public class PlayerParry : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Llamado por ArrowProjectile cuando una flecha llega al jugador durante la ventana de Parry.
+    /// Devuelve true y calcula la direccion exacta de rebote hacia el pecho del arquero!
+    /// </summary>
+    public bool TryParryProjectile(Vector3 impactPoint, GameObject shooter, out Vector3 deflectDirection)
+    {
+        deflectDirection = transform.forward;
+        if (!IsParryWindowActive)
+            return false;
+
+        parrySucceededInCurrentStance = true;
+        parryWindowTimer = 0f;
+        parryRecoveryTimer = 0f;
+        cooldownTimer = 0f;
+        postParryInvulnTimer = postParryInvulnerability;
+
+        SetParryIndicatorActive(false);
+        successAnimHoldTimer = parrySuccessAnimHold;
+
+        if (shooter != null)
+        {
+            Vector3 shooterChest = shooter.transform.position + Vector3.up * 1.15f;
+            Vector3 toShooter = shooterChest - impactPoint;
+            if (toShooter.sqrMagnitude > 0.01f)
+            {
+                deflectDirection = toShooter.normalized;
+                Vector3 flatDir = new Vector3(toShooter.x, 0f, toShooter.z);
+                if (flatDir.sqrMagnitude > 0.001f)
+                    transform.rotation = Quaternion.LookRotation(flatDir.normalized);
+            }
+        }
+
+        ApplyTint(parrySuccessFlashColor);
+        successFlashTimer = parrySuccessFlashDuration;
+
+        DamageInfo deflectInfo = new DamageInfo(0f, impactPoint, -deflectDirection, shooter);
+        OnParrySuccess?.Invoke(deflectInfo);
+        return true;
+    }
+
     private void ExecuteParrySuccess(DamageInfo damageInfo)
     {
         parrySucceededInCurrentStance = true;

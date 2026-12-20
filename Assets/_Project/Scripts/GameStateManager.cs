@@ -44,6 +44,7 @@ public class GameStateManager : MonoBehaviour
     public int AliveEnemies { get; private set; }
     public int PerfectParriesCount { get; private set; }
     public int CounterAttacksCount { get; private set; }
+    public int ArrowsDeflectedCount { get; private set; }
     public float CombatElapsedTime { get; private set; }
 
     public event Action<GameState> OnGameStateChanged;
@@ -51,6 +52,7 @@ public class GameStateManager : MonoBehaviour
 
     private PlayerHealth playerHealth;
     private PlayerParry playerParry;
+    private WaveManager waveManager;
     private EnemyHealth[] enemies;
     private InputAction pauseAction;
     private InputAction quickRestartAction;
@@ -112,6 +114,7 @@ public class GameStateManager : MonoBehaviour
         CombatElapsedTime = 0f;
         PerfectParriesCount = 0;
         CounterAttacksCount = 0;
+        ArrowsDeflectedCount = 0;
 
         ApplyStateSideEffects(GameState.Playing);
         HandleSettingsChanged();
@@ -274,6 +277,18 @@ public class GameStateManager : MonoBehaviour
             playerParry.OnCounterConsumed += HandleCounterConsumed;
         }
 
+        ArrowProjectile.OnAnyArrowDeflected += HandleArrowDeflected;
+
+        waveManager = FindAnyObjectByType<WaveManager>();
+        if (waveManager != null && waveManager.HasActiveWaves)
+        {
+            // En escenas con WaveManager, las oleadas gestionan el conteo y la Victoria final
+            TotalEnemies = 0;
+            AliveEnemies = 0;
+            enemies = null;
+            return;
+        }
+
         enemies = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
         TotalEnemies = 0;
         AliveEnemies = 0;
@@ -302,6 +317,8 @@ public class GameStateManager : MonoBehaviour
             playerParry.OnCounterConsumed -= HandleCounterConsumed;
         }
 
+        ArrowProjectile.OnAnyArrowDeflected -= HandleArrowDeflected;
+
         if (enemies != null)
         {
             for (int i = 0; i < enemies.Length; i++)
@@ -320,6 +337,28 @@ public class GameStateManager : MonoBehaviour
     private void HandleCounterConsumed()
     {
         CounterAttacksCount++;
+    }
+
+    private void HandleArrowDeflected(Vector3 _)
+    {
+        ArrowsDeflectedCount++;
+    }
+
+    public void NotifyWaveEnemyCounts(int alive, int total)
+    {
+        AliveEnemies = Mathf.Max(0, alive);
+        TotalEnemies = Mathf.Max(0, total);
+        OnEnemiesRemainingChanged?.Invoke(AliveEnemies, TotalEnemies);
+    }
+
+    public void TriggerVictoryFromWaves()
+    {
+        if (CurrentState == GameState.Playing && !pendingEndState)
+        {
+            pendingEndState = true;
+            scheduledEndState = GameState.Victory;
+            endStateTimer = victoryScreenDelay;
+        }
     }
 
     private void HandlePlayerDied()

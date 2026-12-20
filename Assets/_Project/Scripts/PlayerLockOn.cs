@@ -25,6 +25,7 @@ public class PlayerLockOn : MonoBehaviour
     public bool IsLockedOn => currentTarget != null && !currentTarget.IsDead && currentTarget.gameObject.activeInHierarchy;
     public EnemyHealth CurrentTarget => IsLockedOn ? currentTarget : null;
     public EnemyAI CurrentTargetAI => IsLockedOn ? currentTargetAI : null;
+    public ICombatEnemyHUD CurrentTargetHUD => IsLockedOn ? currentTargetHUD : null;
     public Vector3 TargetFocusWorldPosition => IsLockedOn
         ? currentTarget.transform.position + Vector3.up * (targetChestHeight * currentTarget.transform.localScale.y)
         : Vector3.zero;
@@ -36,6 +37,7 @@ public class PlayerLockOn : MonoBehaviour
     private Transform mainCamTransform;
     private EnemyHealth currentTarget;
     private EnemyAI currentTargetAI;
+    private ICombatEnemyHUD currentTargetHUD;
 
     private void Awake()
     {
@@ -161,6 +163,7 @@ public class PlayerLockOn : MonoBehaviour
             EnemyHealth previous = currentTarget;
             currentTarget = null;
             currentTargetAI = null;
+            currentTargetHUD = null;
 
             if (!AcquireBestTarget(excludeCurrent: false, ignored: previous))
             {
@@ -221,6 +224,7 @@ public class PlayerLockOn : MonoBehaviour
 
         currentTarget = target;
         currentTargetAI = target != null ? target.GetComponent<EnemyAI>() : null;
+        currentTargetHUD = target != null ? target.GetComponent<ICombatEnemyHUD>() : null;
         OnLockTargetChanged?.Invoke(currentTarget);
     }
 
@@ -231,6 +235,7 @@ public class PlayerLockOn : MonoBehaviour
 
         currentTarget = null;
         currentTargetAI = null;
+        currentTargetHUD = null;
         OnLockTargetChanged?.Invoke(null);
     }
 }

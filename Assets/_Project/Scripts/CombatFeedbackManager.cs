@@ -37,8 +37,6 @@ public class CombatFeedbackManager : MonoBehaviour
     private PlayerHealing playerHealing;
     private WeaponHitbox playerPrimaryHitbox;
     private WeaponHitbox playerKickHitbox;
-    private EnemyHealth[] enemyHealths;
-    private EnemyAI[] enemyAIs;
 
     private void Awake()
     {
@@ -108,22 +106,14 @@ public class CombatFeedbackManager : MonoBehaviour
             playerHealing.OnHealed += HandlePlayerHealed;
         }
 
-        enemyHealths = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
-        for (int i = 0; i < enemyHealths.Length; i++)
-        {
-            if (enemyHealths[i] != null)
-                enemyHealths[i].OnDied += HandleEnemyDied;
-        }
-
-        enemyAIs = FindObjectsByType<EnemyAI>(FindObjectsSortMode.None);
-        for (int i = 0; i < enemyAIs.Length; i++)
-        {
-            if (enemyAIs[i] != null)
-            {
-                enemyAIs[i].OnUnparryableTelegraphStarted += HandleUnparryableWarning;
-                enemyAIs[i].OnPostureBroken += HandleEnemyPostureBroken;
-            }
-        }
+        EnemyHealth.OnAnyEnemyDied += HandleAnyEnemyDied;
+        EnemyAI.OnAnyUnparryableTelegraphStarted += HandleUnparryableWarning;
+        EnemyAI.OnAnyPostureBroken += HandleEnemyPostureBroken;
+        SkeletonArcherAI.OnAnyArrowShot += HandleArrowShot;
+        ArrowProjectile.OnAnyArrowDeflected += HandleArrowDeflected;
+        ArrowProjectile.OnAnyDeflectedArrowHit += HandlePlayerWeaponHit;
+        DungeonGateController.OnAnyGateMoved += HandleGateMoved;
+        WaveManager.OnAnyWaveStarted += HandleWaveStarted;
         DestructibleProp.OnAnyPropDestroyed += HandlePropDestroyed;
         HealFlaskPickup.OnAnyPickupCollected += HandleFlaskPickupCollected;
     }
@@ -157,26 +147,14 @@ public class CombatFeedbackManager : MonoBehaviour
         if (playerHealing != null)
             playerHealing.OnHealed -= HandlePlayerHealed;
 
-        if (enemyHealths != null)
-        {
-            for (int i = 0; i < enemyHealths.Length; i++)
-            {
-                if (enemyHealths[i] != null)
-                    enemyHealths[i].OnDied -= HandleEnemyDied;
-            }
-        }
-
-        if (enemyAIs != null)
-        {
-            for (int i = 0; i < enemyAIs.Length; i++)
-            {
-                if (enemyAIs[i] != null)
-                {
-                    enemyAIs[i].OnUnparryableTelegraphStarted -= HandleUnparryableWarning;
-                    enemyAIs[i].OnPostureBroken -= HandleEnemyPostureBroken;
-                }
-            }
-        }
+        EnemyHealth.OnAnyEnemyDied -= HandleAnyEnemyDied;
+        EnemyAI.OnAnyUnparryableTelegraphStarted -= HandleUnparryableWarning;
+        EnemyAI.OnAnyPostureBroken -= HandleEnemyPostureBroken;
+        SkeletonArcherAI.OnAnyArrowShot -= HandleArrowShot;
+        ArrowProjectile.OnAnyArrowDeflected -= HandleArrowDeflected;
+        ArrowProjectile.OnAnyDeflectedArrowHit -= HandlePlayerWeaponHit;
+        DungeonGateController.OnAnyGateMoved -= HandleGateMoved;
+        WaveManager.OnAnyWaveStarted -= HandleWaveStarted;
         DestructibleProp.OnAnyPropDestroyed -= HandlePropDestroyed;
         HealFlaskPickup.OnAnyPickupCollected -= HandleFlaskPickupCollected;
     }
@@ -262,7 +240,7 @@ public class CombatFeedbackManager : MonoBehaviour
         TriggerDirectionalShake(info.hitPoint, info.hitDirection + Vector3.down * 0.35f, playerHurtShake);
     }
 
-    private void HandleEnemyDied()
+    private void HandleAnyEnemyDied(EnemyHealth _)
     {
         if (hitstopController != null)
             hitstopController.TriggerHitstop(enemyDeathHitstop);
@@ -271,6 +249,33 @@ public class CombatFeedbackManager : MonoBehaviour
             audioController.PlayEnemyDeath();
 
         TriggerDirectionalShake(transform.position, Vector3.down, enemyDeathShake);
+    }
+
+    private void HandleArrowShot(Vector3 pos)
+    {
+        if (audioController != null)
+            audioController.PlayBowShoot();
+    }
+
+    private void HandleArrowDeflected(Vector3 impactPos)
+    {
+        // Las chispas, hitstop y clang base ya los dispara HandleParrySuccess; aqui añadimos el zumbido metalico de desvio!
+        if (audioController != null)
+            audioController.PlayArrowDeflect();
+    }
+
+    private void HandleGateMoved(bool opening)
+    {
+        if (audioController != null)
+            audioController.PlayGateChains();
+
+        TriggerDirectionalShake(transform.position, Vector3.down, opening ? 0.22f : 0.14f);
+    }
+
+    private void HandleWaveStarted(int waveNumber, string _)
+    {
+        if (waveNumber > 1 && audioController != null)
+            audioController.PlayWaveHorn();
     }
 
     private void HandlePlayerHealed(Vector3 pos)
