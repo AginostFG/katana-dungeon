@@ -87,6 +87,7 @@ public class PlayerCombat : MonoBehaviour
     private PlayerMovement playerMovement;
     private PlayerParry playerParry;
     private PlayerLockOn playerLockOn;
+    private PlayerHealing playerHealing;
     private InputAction attackAction;
 
     private int dashCancelStateHash;
@@ -108,6 +109,7 @@ public class PlayerCombat : MonoBehaviour
         playerMovement = GetComponent<PlayerMovement>();
         playerParry = GetComponent<PlayerParry>();
         playerLockOn = GetComponent<PlayerLockOn>();
+        playerHealing = GetComponent<PlayerHealing>();
         dashCancelStateHash = Animator.StringToHash(dashCancelStateName);
 
         attackAction = new InputAction("Attack", InputActionType.Button);
@@ -178,6 +180,9 @@ public class PlayerCombat : MonoBehaviour
             return;
 
         if (playerParry != null && playerParry.IsInParryStance)
+            return;
+
+        if (playerHealing != null && playerHealing.IsHealing)
             return;
 
         if (!IsAttacking)
@@ -302,16 +307,16 @@ public class PlayerCombat : MonoBehaviour
     }
 
     /// <summary>
-    /// Cancela el ataque inmediatamente (por ejemplo, al hacer Dash).
+    /// Cancela el ataque inmediatamente (por ejemplo, al hacer Dash o Parry).
     /// </summary>
-    public void CancelAttack()
+    public void CancelAttack(bool playCancelAnim = true)
     {
         if (!IsAttacking)
             return;
 
         EndAttack();
 
-        if (animator != null && animator.HasState(0, dashCancelStateHash))
+        if (playCancelAnim && animator != null && animator.HasState(0, dashCancelStateHash))
         {
             animator.CrossFadeInFixedTime(dashCancelStateHash, dashCancelBlendDuration, 0);
         }

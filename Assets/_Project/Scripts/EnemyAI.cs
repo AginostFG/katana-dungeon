@@ -36,6 +36,12 @@ public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
     [SerializeField] private GameObject telegraphIndicator;
     [SerializeField] private GameObject staggerIndicator;
 
+    [Header("Impulso de Ataque (Lunge)")]
+    [Tooltip("Paso hacia adelante al iniciar el tajo para cerrar la distancia real de la espada.")]
+    [SerializeField] private float attackLungeSpeed = 3.2f;
+    [SerializeField] private float attackLungeDuration = 0.20f;
+    [SerializeField] private float attackLungeMinDistance = 1.10f;
+
     [Header("Ataque Pesado Imparable (Solo Dash)")]
     [SerializeField] private bool canUseUnparryableAttack = false;
     [Range(0f, 1f)] [SerializeField] private float unparryableChance = 0.40f;
@@ -54,8 +60,12 @@ public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
 
     [Header("Estados del Animator (AC_Enemy)")]
     [SerializeField] private string idleStateName = "Idle";
+    [SerializeField] private string telegraphNormalStateName = "Telegraph_Normal";
+    [SerializeField] private string telegraphHeavyStateName = "Telegraph_Heavy";
     [SerializeField] private string attackStateName = "Attack";
+    [SerializeField] private string attackHeavyStateName = "Attack_Heavy";
     [SerializeField] private string impactStateName = "Impact";
+    [SerializeField] private string parryStaggerStateName = "Parry_Stagger";
     [SerializeField] private string deathStateName = "Death";
 
     [Header("Coordinacion Multi-Enemigo (Turno Justo de Parry)")]
@@ -119,11 +129,17 @@ public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
     private bool isCurrentAttackUnparryable;
     private float currentPosture;
     private float postureRegenDelayTimer;
+    private float attackLungeTimer;
+    private Vector3 attackLungeDirection;
     private bool warnedNoNavMesh;
 
     private int idleStateHash;
+    private int telegraphNormalStateHash;
+    private int telegraphHeavyStateHash;
     private int attackStateHash;
+    private int attackHeavyStateHash;
     private int impactStateHash;
+    private int parryStaggerStateHash;
     private int deathStateHash;
 
     private void Awake()
@@ -135,14 +151,18 @@ public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
         animator = GetComponentInChildren<Animator>();
 
         idleStateHash = Animator.StringToHash(idleStateName);
+        telegraphNormalStateHash = Animator.StringToHash(telegraphNormalStateName);
+        telegraphHeavyStateHash = Animator.StringToHash(telegraphHeavyStateName);
         attackStateHash = Animator.StringToHash(attackStateName);
+        attackHeavyStateHash = Animator.StringToHash(attackHeavyStateName);
         impactStateHash = Animator.StringToHash(impactStateName);
+        parryStaggerStateHash = Animator.StringToHash(parryStaggerStateName);
         deathStateHash = Animator.StringToHash(deathStateName);
 
         if (agent != null)
         {
             agent.speed = moveSpeed;
-            agent.stoppingDistance = Mathf.Max(1.4f, attackRange - 0.35f);
+            agent.stoppingDistance = Mathf.Max(1.15f, attackRange - 0.35f);
         }
 
         SetTelegraphVisual(false);
@@ -190,7 +210,7 @@ public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
         if (agent != null)
         {
             agent.speed = moveSpeed;
-            agent.stoppingDistance = Mathf.Max(1.4f, attackRange - 0.35f);
+            agent.stoppingDistance = Mathf.Max(1.15f, attackRange - 0.35f);
         }
     }
 
@@ -355,6 +375,22 @@ public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
         StopMovement();
         SetAnimatorSpeed(0f);
 
+        // Impulso frontal controlado sincronizado con el paso del tajo (respeta NavMesh y no atraviesa al jugador)
+        if (attackLungeTimer > 0f && playerTransform != null)
+        {
+            attackLungeTimer -= Time.deltaTime;
+            float dist = GetHorizontalDistanceToPlayer();
+            if (dist > attackLungeMinDistance)
+            {
+                float maxStep = Mathf.Min(attackLungeSpeed * Time.deltaTime, dist - attackLungeMinDistance);
+                Vector3 step = attackLungeDirection * Mathf.Max(0f, maxStep);
+                if (CanUseNavMesh)
+                    agent.Move(step);
+                else
+                    transform.position += step;
+            }
+        }
+
         stateTimer -= Time.deltaTime;
         // Respaldo de seguridad por si el evento AE_AttackEnd no se dispara
         if (stateTimer <= 0f)
@@ -424,10 +460,12 @@ public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
             case EnemyState.Idle:
                 StopMovement();
                 SetAnimatorSpeed(0f);
+                ExitLoopingSpecialState();
                 break;
 
             case EnemyState.Chase:
                 ResumeMovement();
+                ExitLoopingSpecialState();
                 break;
 
             case EnemyState.Telegraph:
@@ -441,10 +479,12 @@ public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
                     SetUnparryableVisual(true);
                     OnUnparryableTelegraphStarted?.Invoke();
                     OnAnyUnparryableTelegraphStarted?.Invoke();
+                    CrossFadeIfExists(telegraphHeavyStateHash, 0.08f);
                 }
                 else
                 {
                     SetTelegraphVisual(true);
+                    CrossFadeIfExists(telegraphNormalStateHash, 0.08f);
                 }
                 break;
 
@@ -452,8 +492,20 @@ public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
                 StopMovement();
                 SetAnimatorSpeed(0f);
                 FacePlayer(999f);
+                attackLungeTimer = attackLungeDuration;
+                attackLungeDirection = transform.forward;
+                if (playerTransform != null)
+                {
+                    Vector3 toP = playerTransform.position - transform.position;
+                    toP.y = 0f;
+                    if (toP.sqrMagnitude > 0.001f)
+                        attackLungeDirection = toP.normalized;
+                }
                 stateTimer = 1.8f;
-                CrossFadeIfExists(attackStateHash, 0.08f);
+                if (isCurrentAttackUnparryable && animator != null && animator.HasState(0, attackHeavyStateHash))
+                    CrossFadeIfExists(attackHeavyStateHash, 0.04f);
+                else
+                    CrossFadeIfExists(attackStateHash, 0.04f);
                 break;
 
             case EnemyState.Recover:
@@ -465,7 +517,10 @@ public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
             case EnemyState.Staggered:
                 StopMovement();
                 SetAnimatorSpeed(0f);
-                CrossFadeIfExists(impactStateHash, 0.06f);
+                if (IsParryStaggered && animator != null && animator.HasState(0, parryStaggerStateHash))
+                    CrossFadeIfExists(parryStaggerStateHash, 0.05f);
+                else
+                    CrossFadeIfExists(impactStateHash, 0.06f);
                 break;
 
             case EnemyState.Dead:
@@ -750,6 +805,20 @@ public class EnemyAI : MonoBehaviour, ICombatEnemyHUD
     {
         if (animator != null && animator.HasState(0, stateHash))
             animator.CrossFadeInFixedTime(stateHash, blend, 0, 0f);
+    }
+
+    private void ExitLoopingSpecialState()
+    {
+        if (animator == null || !animator.HasState(0, idleStateHash))
+            return;
+
+        AnimatorStateInfo cur = animator.GetCurrentAnimatorStateInfo(0);
+        if (cur.shortNameHash == parryStaggerStateHash ||
+            cur.shortNameHash == telegraphNormalStateHash ||
+            cur.shortNameHash == telegraphHeavyStateHash)
+        {
+            animator.CrossFadeInFixedTime(idleStateHash, 0.14f, 0);
+        }
     }
 
     private void OnDrawGizmosSelected()

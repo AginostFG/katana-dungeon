@@ -16,12 +16,23 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private float dashCooldown = 0.8f;
     [SerializeField] private TrailRenderer dashTrail;
 
+    [Header("Animacion Locomocion y Dash (Bloque 2)")]
+    [SerializeField] private string dashStateName = "Katana_Dash";
+    [SerializeField] private float dashAnimBlendDuration = 0.03f;
+    [SerializeField] private float locomotionDampTime = 0.07f;
+
     public bool IsDashing { get; private set; }
     public bool IsInvulnerable { get; private set; }
 
     public event Action OnDashStarted;
 
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
+    private static readonly int MoveXHash = Animator.StringToHash("MoveX");
+    private static readonly int MoveYHash = Animator.StringToHash("MoveY");
+
+    private int dashStateHash;
+    private bool hasMoveXParam;
+    private bool hasMoveYParam;
 
     private CharacterController controller;
     private Transform cameraTransform;
@@ -29,6 +40,7 @@ public class PlayerMovement : MonoBehaviour
     private PlayerCombat playerCombat;
     private PlayerParry playerParry;
     private PlayerLockOn playerLockOn;
+    private PlayerHealing playerHealing;
     private InputAction moveAction;
     private InputAction dashAction;
 
@@ -45,7 +57,11 @@ public class PlayerMovement : MonoBehaviour
         playerCombat = GetComponent<PlayerCombat>();
         playerParry = GetComponent<PlayerParry>();
         playerLockOn = GetComponent<PlayerLockOn>();
+        playerHealing = GetComponent<PlayerHealing>();
         moveAction = InputSystem.actions?.FindAction("Move");
+
+        dashStateHash = Animator.StringToHash(dashStateName);
+        CacheAnimatorParams();
 
         dashAction = new InputAction("Dash", InputActionType.Button);
         dashAction.AddBinding("<Keyboard>/leftShift");
@@ -108,6 +124,11 @@ public class PlayerMovement : MonoBehaviour
         {
             horizontalVelocity = Vector3.zero;
         }
+        else if (playerHealing != null && playerHealing.IsHealing)
+        {
+            // Paso lento/plantado al estrellar el frasco para sentir peso (cancelable al instante con Dash/Parry)
+            horizontalVelocity = moveDir * (moveSpeed * 0.22f);
+        }
         else if (playerCombat != null && playerCombat.IsAttacking)
         {
             horizontalVelocity = playerCombat.AttackMoveVelocity;
@@ -146,6 +167,44 @@ public class PlayerMovement : MonoBehaviour
             bool lockedInParry = playerParry != null && playerParry.IsInParryStance;
             float animSpeed = IsDashing ? 1f : (lockedInParry ? 0f : moveDir.magnitude);
             animator.SetFloat(SpeedHash, animSpeed);
+
+            if (hasMoveXParam && hasMoveYParam)
+            {
+                float targetX = 0f;
+                float targetY = 0f;
+                if (!lockedInParry && !IsDashing && moveDir.sqrMagnitude > 0.001f)
+                {
+                    if (playerLockOn != null && playerLockOn.IsLockedOn)
+                    {
+                        Vector3 localMove = transform.InverseTransformDirection(moveDir);
+                        targetX = Mathf.Clamp(localMove.x, -1f, 1f);
+                        targetY = Mathf.Clamp(localMove.z, -1f, 1f);
+                    }
+                    else
+                    {
+                        targetX = 0f;
+                        targetY = Mathf.Clamp01(moveDir.magnitude);
+                    }
+                }
+
+                animator.SetFloat(MoveXHash, targetX, locomotionDampTime, Time.deltaTime);
+                animator.SetFloat(MoveYHash, targetY, locomotionDampTime, Time.deltaTime);
+            }
+        }
+    }
+
+    private void CacheAnimatorParams()
+    {
+        hasMoveXParam = false;
+        hasMoveYParam = false;
+        if (animator == null)
+            return;
+
+        AnimatorControllerParameter[] parameters = animator.parameters;
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            if (parameters[i].nameHash == MoveXHash) hasMoveXParam = true;
+            else if (parameters[i].nameHash == MoveYHash) hasMoveYParam = true;
         }
     }
 
@@ -176,12 +235,17 @@ public class PlayerMovement : MonoBehaviour
     {
         if (playerCombat != null && playerCombat.IsAttacking)
         {
-            playerCombat.CancelAttack();
+            playerCombat.CancelAttack(playCancelAnim: false);
         }
 
         if (playerParry != null && playerParry.IsInParryStance)
         {
             playerParry.CancelParry();
+        }
+
+        if (playerHealing != null && playerHealing.IsHealing)
+        {
+            playerHealing.CancelHealing();
         }
 
         dashDirection = moveDir.sqrMagnitude > 0.01f ? moveDir.normalized : transform.forward;
@@ -191,6 +255,11 @@ public class PlayerMovement : MonoBehaviour
         IsInvulnerable = true;
         dashTimer = dashDuration;
         cooldownTimer = dashCooldown;
+
+        if (animator != null && animator.HasState(0, dashStateHash))
+        {
+            animator.CrossFadeInFixedTime(dashStateHash, dashAnimBlendDuration, 0, 0f);
+        }
 
         if (dashTrail != null)
             dashTrail.emitting = true;

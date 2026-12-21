@@ -44,6 +44,9 @@ public class SkeletonArcherAI : MonoBehaviour, ICombatEnemyHUD
     [SerializeField] private GameObject telegraphIndicator;
 
     [Header("Estados del Animator (AC_Enemy)")]
+    [SerializeField] private string idleStateName = "Idle";
+    [SerializeField] private string aimDrawStateName = "Archer_Aim_Draw";
+    [SerializeField] private string shootReleaseStateName = "Archer_Shoot_Release";
     [SerializeField] private string attackStateName = "Attack";
     [SerializeField] private string impactStateName = "Impact";
     [SerializeField] private string deathStateName = "Death";
@@ -78,6 +81,9 @@ public class SkeletonArcherAI : MonoBehaviour, ICombatEnemyHUD
     private float stateTimer;
     private float retreatTimer;
 
+    private int idleStateHash;
+    private int aimDrawStateHash;
+    private int shootReleaseStateHash;
     private int attackStateHash;
     private int impactStateHash;
     private int deathStateHash;
@@ -90,6 +96,9 @@ public class SkeletonArcherAI : MonoBehaviour, ICombatEnemyHUD
         agent = GetComponent<NavMeshAgent>();
         animator = GetComponentInChildren<Animator>();
 
+        idleStateHash = Animator.StringToHash(idleStateName);
+        aimDrawStateHash = Animator.StringToHash(aimDrawStateName);
+        shootReleaseStateHash = Animator.StringToHash(shootReleaseStateName);
         attackStateHash = Animator.StringToHash(attackStateName);
         impactStateHash = Animator.StringToHash(impactStateName);
         deathStateHash = Animator.StringToHash(deathStateName);
@@ -316,6 +325,7 @@ public class SkeletonArcherAI : MonoBehaviour, ICombatEnemyHUD
 
             case ArcherState.Positioning:
                 ResumeMovement();
+                ExitAimDrawIfNeeded();
                 break;
 
             case ArcherState.AimTelegraph:
@@ -323,6 +333,7 @@ public class SkeletonArcherAI : MonoBehaviour, ICombatEnemyHUD
                 SetAnimatorSpeed(0f);
                 stateTimer = aimTelegraphDuration;
                 SetTelegraphVisual(true);
+                CrossFadeIfExists(aimDrawStateHash, 0.08f);
                 break;
 
             case ArcherState.Shoot:
@@ -330,7 +341,10 @@ public class SkeletonArcherAI : MonoBehaviour, ICombatEnemyHUD
                 SetAnimatorSpeed(0f);
                 FacePlayer(999f);
                 stateTimer = shootFollowThroughDuration;
-                CrossFadeIfExists(attackStateHash, 0.08f);
+                if (animator != null && animator.HasState(0, shootReleaseStateHash))
+                    CrossFadeIfExists(shootReleaseStateHash, 0.03f);
+                else
+                    CrossFadeIfExists(attackStateHash, 0.08f);
                 FireArrowAtPlayer();
                 break;
 
@@ -491,5 +505,15 @@ public class SkeletonArcherAI : MonoBehaviour, ICombatEnemyHUD
     {
         if (animator != null && animator.HasState(0, stateHash))
             animator.CrossFadeInFixedTime(stateHash, blend, 0, 0f);
+    }
+
+    private void ExitAimDrawIfNeeded()
+    {
+        if (animator == null || !animator.HasState(0, idleStateHash))
+            return;
+
+        AnimatorStateInfo cur = animator.GetCurrentAnimatorStateInfo(0);
+        if (cur.shortNameHash == aimDrawStateHash)
+            animator.CrossFadeInFixedTime(idleStateHash, 0.12f, 0);
     }
 }

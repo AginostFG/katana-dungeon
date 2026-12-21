@@ -11,6 +11,7 @@ public class CombatVFXController : MonoBehaviour
     [SerializeField] private ParticleSystem hitSparkVfx;
     [SerializeField] private ParticleSystem playerHurtVfx;
     [SerializeField] private ParticleSystem healVfx;
+    [SerializeField] private ParticleSystem healGroundWaveVfx;
 
     [Header("Cantidades por Emision")]
     [SerializeField] private int normalHitParticles = 16;
@@ -33,6 +34,7 @@ public class CombatVFXController : MonoBehaviour
         ConfigureUnscaledSimulation(hitSparkVfx);
         ConfigureUnscaledSimulation(playerHurtVfx);
         ConfigureUnscaledSimulation(healVfx);
+        ConfigureUnscaledSimulation(healGroundWaveVfx);
 
         if (katanaTrail != null)
         {
@@ -68,6 +70,7 @@ public class CombatVFXController : MonoBehaviour
     public void PlayHealBurst(Vector3 position)
     {
         EmitBurst(healVfx, position, Vector3.up, healParticles);
+        EmitBurst(healGroundWaveVfx, position, Vector3.up, 34);
     }
 
     public void SetKatanaTrailActive(bool active, bool isCounterAttack)

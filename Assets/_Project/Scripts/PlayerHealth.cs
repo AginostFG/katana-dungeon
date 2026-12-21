@@ -11,6 +11,11 @@ public class PlayerHealth : MonoBehaviour, IDamageable
     [SerializeField] private Color hitFlashColor = new Color(1f, 0.2f, 0.2f);
     [SerializeField] private float flashDuration = 0.14f;
 
+    [Header("Animacion Hit React (Capa UpperBody)")]
+    [SerializeField] private string hitReactStateName = "Katana_HitReact";
+    [SerializeField] private int hitReactLayerIndex = 1;
+    [SerializeField] private float hitReactBlendDuration = 0.03f;
+
     public float CurrentHealth => currentHealth;
     public float MaxHealth => maxHealth;
     public bool IsDead => currentHealth <= 0f;
@@ -24,6 +29,10 @@ public class PlayerHealth : MonoBehaviour, IDamageable
 
     private PlayerMovement playerMovement;
     private PlayerParry playerParry;
+    private PlayerCombat playerCombat;
+    private Animator animator;
+    private int hitReactStateHash;
+    private int hitReactEmptyHash;
     private Renderer[] renderers;
     private MaterialPropertyBlock propertyBlock;
     private float currentHealth;
@@ -34,6 +43,10 @@ public class PlayerHealth : MonoBehaviour, IDamageable
         currentHealth = maxHealth;
         playerMovement = GetComponent<PlayerMovement>();
         playerParry = GetComponent<PlayerParry>();
+        playerCombat = GetComponent<PlayerCombat>();
+        animator = GetComponentInChildren<Animator>();
+        hitReactStateHash = Animator.StringToHash(hitReactStateName);
+        hitReactEmptyHash = Animator.StringToHash("Empty");
         renderers = GetComponentsInChildren<Renderer>();
         propertyBlock = new MaterialPropertyBlock();
     }
@@ -46,6 +59,22 @@ public class PlayerHealth : MonoBehaviour, IDamageable
             if (flashTimer <= 0f)
             {
                 ClearFlash();
+            }
+        }
+
+        // Si el jugador responde al instante con Parry, Ataque o Dash, liberamos la capa HitReact
+        if (animator != null && hitReactLayerIndex >= 0 && hitReactLayerIndex < animator.layerCount)
+        {
+            bool playerActing =
+                (playerParry != null && playerParry.IsInParryStance) ||
+                (playerCombat != null && playerCombat.IsAttacking) ||
+                (playerMovement != null && playerMovement.IsDashing);
+
+            if (playerActing)
+            {
+                AnimatorStateInfo hrInfo = animator.GetCurrentAnimatorStateInfo(hitReactLayerIndex);
+                if (hrInfo.shortNameHash == hitReactStateHash && !animator.IsInTransition(hitReactLayerIndex))
+                    animator.CrossFadeInFixedTime(hitReactEmptyHash, 0.04f, hitReactLayerIndex, 0f);
             }
         }
     }
@@ -70,6 +99,7 @@ public class PlayerHealth : MonoBehaviour, IDamageable
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
         OnDamaged?.Invoke(damageInfo);
         TriggerHitFlash();
+        PlayHitReactAnimation();
 
         Debug.Log(
             $"[PlayerHealth] Daño recibido de {damageInfo.attacker?.name ?? "Enemigo"}: " +
@@ -118,6 +148,17 @@ public class PlayerHealth : MonoBehaviour, IDamageable
         }
 
         flashTimer = flashDuration;
+    }
+
+    private void PlayHitReactAnimation()
+    {
+        if (animator == null || string.IsNullOrEmpty(hitReactStateName))
+            return;
+
+        if (hitReactLayerIndex >= 0 && hitReactLayerIndex < animator.layerCount && animator.HasState(hitReactLayerIndex, hitReactStateHash))
+        {
+            animator.CrossFadeInFixedTime(hitReactStateHash, hitReactBlendDuration, hitReactLayerIndex, 0f);
+        }
     }
 
     private void ClearFlash()

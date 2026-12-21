@@ -30,8 +30,11 @@ public class PlayerParry : MonoBehaviour
     [Header("Animacion Opcional (AC_Player)")]
     [Tooltip("Estado opcional en AC_Player (ej. 'Great Sword Blocking'). Si no existe, el parry sigue funcionando igual.")]
     [SerializeField] private string parryStateName = "Great Sword Blocking";
-    [SerializeField] private float parryBlendDuration = 0.05f;
-    [SerializeField] private float parrySuccessAnimHold = 0.16f;
+    [Tooltip("Estado de choque/desvio activo que se dispara al acertar un Parry (Bloque 1).")]
+    [SerializeField] private string parryDeflectStateName = "Katana_Parry_Deflect";
+    [SerializeField] private float parryBlendDuration = 0.04f;
+    [SerializeField] private float parryDeflectBlendDuration = 0.03f;
+    [SerializeField] private float parrySuccessAnimHold = 0.28f;
     [SerializeField] private string parryExitStateName = "Great Sword Idle";
     [SerializeField] private float parryExitBlendDuration = 0.10f;
 
@@ -64,6 +67,7 @@ public class PlayerParry : MonoBehaviour
     private Animator animator;
     private PlayerMovement playerMovement;
     private PlayerCombat playerCombat;
+    private PlayerHealing playerHealing;
     private InputAction parryAction;
 
     private Renderer[] renderers;
@@ -71,6 +75,7 @@ public class PlayerParry : MonoBehaviour
     private bool isTintApplied;
 
     private int parryStateHash;
+    private int parryDeflectStateHash;
     private int parryExitStateHash;
 
     private float parryWindowTimer;
@@ -88,11 +93,13 @@ public class PlayerParry : MonoBehaviour
         animator = GetComponentInChildren<Animator>();
         playerMovement = GetComponent<PlayerMovement>();
         playerCombat = GetComponent<PlayerCombat>();
+        playerHealing = GetComponent<PlayerHealing>();
 
         renderers = GetComponentsInChildren<Renderer>();
         propertyBlock = new MaterialPropertyBlock();
 
         parryStateHash = Animator.StringToHash(parryStateName);
+        parryDeflectStateHash = Animator.StringToHash(parryDeflectStateName);
         parryExitStateHash = Animator.StringToHash(parryExitStateName);
 
         parryAction = new InputAction("Parry", InputActionType.Button);
@@ -174,6 +181,11 @@ public class PlayerParry : MonoBehaviour
                 return;
 
             playerCombat.CancelAttack();
+        }
+
+        if (playerHealing != null && playerHealing.IsHealing)
+        {
+            playerHealing.CancelHealing();
         }
 
         // Orienta al jugador ligeramente hacia la direccion de movimiento o el enemigo cercano si no hay input
@@ -294,6 +306,8 @@ public class PlayerParry : MonoBehaviour
         postParryInvulnTimer = postParryInvulnerability;
 
         SetParryIndicatorActive(false);
+        // Dispara la reaccion activa de choque/desvio (empuja el arma enemiga abriendo paso al Riposte)
+        PlayOptionalState(parryDeflectStateHash, parryDeflectBlendDuration);
         successAnimHoldTimer = parrySuccessAnimHold;
 
         if (shooter != null)
@@ -326,8 +340,8 @@ public class PlayerParry : MonoBehaviour
         postParryInvulnTimer = postParryInvulnerability;
 
         SetParryIndicatorActive(false);
-        // Mantiene brevemente la pose de guardia/desvio para que el choque se sienta visualmente;
-        // si el jugador pulsa Clic Izquierdo (Riposte) o Dash, se interrumpe al instante.
+        // Dispara reaccion activa de choque/desvio (si el jugador pulsa Riposte o Dash, se cancela al instante).
+        PlayOptionalState(parryDeflectStateHash, parryDeflectBlendDuration);
         successAnimHoldTimer = parrySuccessAnimHold;
 
         // Identificar al atacante exacto (sin usar .transform.root ni ?? sobre UnityEngine.Object)
@@ -435,10 +449,10 @@ public class PlayerParry : MonoBehaviour
 
     private void ExitOptionalParryState()
     {
-        if (animator != null && animator.HasState(0, parryStateHash) && animator.HasState(0, parryExitStateHash))
+        if (animator != null && animator.HasState(0, parryExitStateHash))
         {
             AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
-            if (current.shortNameHash == parryStateHash)
+            if (current.shortNameHash == parryStateHash || current.shortNameHash == parryDeflectStateHash)
             {
                 animator.CrossFadeInFixedTime(parryExitStateHash, parryExitBlendDuration, 0);
             }

@@ -12,6 +12,7 @@ public class WeaponHitbox : MonoBehaviour
     private Collider hitboxCollider;
     private Rigidbody hitboxBody;
     private readonly HashSet<IDamageable> hitTargets = new HashSet<IDamageable>();
+    private readonly Collider[] overlapBuffer = new Collider[16];
 
     public bool IsActive => isActive;
     public bool CurrentIsCounterAttack => currentIsCounterAttack;
@@ -34,6 +35,19 @@ public class WeaponHitbox : MonoBehaviour
     private void Awake()
     {
         ConfigurePhysicsComponents();
+    }
+
+    private void FixedUpdate()
+    {
+        if (isActive)
+            PerformOverlapCheck();
+    }
+
+    private void LateUpdate()
+    {
+        // Barrido sincronizado tras el Animator para eliminar tunneling en tajos rapidos
+        if (isActive)
+            PerformOverlapCheck();
     }
 
     private void ConfigurePhysicsComponents()
@@ -78,6 +92,9 @@ public class WeaponHitbox : MonoBehaviour
             hitboxCollider.enabled = true;
 
         OnHitboxActiveChanged?.Invoke(true);
+
+        // Deteccion inmediata por si el arma ya estaba solapada al activarse la ventana
+        PerformOverlapCheck();
     }
 
     public void DisableHitbox()
@@ -94,6 +111,66 @@ public class WeaponHitbox : MonoBehaviour
     }
 
     private void OnTriggerEnter(Collider other)
+    {
+        TryProcessCollider(other);
+    }
+
+    private void OnTriggerStay(Collider other)
+    {
+        TryProcessCollider(other);
+    }
+
+    private void PerformOverlapCheck()
+    {
+        if (!isActive || hitboxCollider == null)
+            return;
+
+        int hitCount = 0;
+        if (hitboxCollider is BoxCollider box)
+        {
+            Vector3 worldCenter = transform.TransformPoint(box.center);
+            Vector3 scale = transform.lossyScale;
+            Vector3 halfExtents = new Vector3(
+                Mathf.Abs(box.size.x * scale.x) * 0.5f,
+                Mathf.Abs(box.size.y * scale.y) * 0.5f,
+                Mathf.Abs(box.size.z * scale.z) * 0.5f
+            );
+            hitCount = Physics.OverlapBoxNonAlloc(
+                worldCenter,
+                halfExtents,
+                overlapBuffer,
+                transform.rotation,
+                ~0,
+                QueryTriggerInteraction.Ignore
+            );
+        }
+        else if (hitboxCollider is SphereCollider sphere)
+        {
+            Vector3 worldCenter = transform.TransformPoint(sphere.center);
+            Vector3 scale = transform.lossyScale;
+            float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+            hitCount = Physics.OverlapSphereNonAlloc(
+                worldCenter,
+                sphere.radius * maxScale,
+                overlapBuffer,
+                ~0,
+                QueryTriggerInteraction.Ignore
+            );
+        }
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            if (!isActive)
+                break;
+
+            Collider col = overlapBuffer[i];
+            overlapBuffer[i] = null;
+            if (col != null && col != hitboxCollider)
+                TryProcessCollider(col);
+        }
+    }
+
+    private void TryProcessCollider(Collider other)
     {
         if (!isActive || other == null)
             return;
@@ -115,7 +192,8 @@ public class WeaponHitbox : MonoBehaviour
         if (!hitTargets.Add(damageable))
             return;
 
-        Vector3 hitPoint = other.ClosestPoint(transform.position);
+        Vector3 bladeCenter = GetHitboxWorldCenter();
+        Vector3 hitPoint = other.ClosestPoint(bladeCenter);
         Vector3 hitDirection = other.transform.position - (ownerTransform != null ? ownerTransform.position : transform.position);
         hitDirection.y = 0f;
 
@@ -136,6 +214,15 @@ public class WeaponHitbox : MonoBehaviour
 
         damageable.TakeDamage(info);
         OnHitConnected?.Invoke(info);
+    }
+
+    private Vector3 GetHitboxWorldCenter()
+    {
+        if (hitboxCollider is BoxCollider box)
+            return transform.TransformPoint(box.center);
+        if (hitboxCollider is SphereCollider sphere)
+            return transform.TransformPoint(sphere.center);
+        return transform.position;
     }
 
     private void OnDrawGizmos()

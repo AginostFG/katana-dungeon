@@ -234,12 +234,21 @@ MonoBehaviour:
   defeatPanel: {fileID: 1645532261}
   resumeButton: {fileID: 1997538167}
   pauseRestartButton: {fileID: 856058591}
+  pauseMainMenuButton: {fileID: 0}
   pauseQuitButton: {fileID: 1100535971}
+  masterVolumeSlider: {fileID: 0}
+  masterVolumeValueText: {fileID: 0}
+  musicVolumeSlider: {fileID: 0}
+  musicVolumeValueText: {fileID: 0}
+  sensitivitySlider: {fileID: 0}
+  sensitivityValueText: {fileID: 0}
   victoryStatsText: {fileID: 684637874}
   victoryRestartButton: {fileID: 278749549}
+  victoryMainMenuButton: {fileID: 0}
   victoryQuitButton: {fileID: 1675635753}
   defeatStatsText: {fileID: 268400469}
   defeatRestartButton: {fileID: 2062713562}
+  defeatMainMenuButton: {fileID: 0}
   defeatQuitButton: {fileID: 986373594}
 --- !u!114 &53402333
 MonoBehaviour:
@@ -259,6 +268,12 @@ MonoBehaviour:
   playerPostureFill: {fileID: 1899184511}
   playerPostureImage: {fileID: 1899184512}
   playerPostureLabel: {fileID: 174987383}
+  flasksText: {fileID: 0}
+  flaskAccentBorder: {fileID: 0}
+  flaskLiquidImage: {fileID: 0}
+  flaskCooldownOverlay: {fileID: 0}
+  flaskCooldownText: {fileID: 0}
+  flaskStatusLabel: {fileID: 0}
   enemyPanelRoot: {fileID: 2119131599}
   enemyNameText: {fileID: 2023586592}
   enemyHealthFill: {fileID: 1270180673}
@@ -268,13 +283,23 @@ MonoBehaviour:
   enemyPostureImage: {fileID: 375613509}
   enemyPostureLabel: {fileID: 617889328}
   enemiesRemainingText: {fileID: 701582764}
+  lockOnReticleRect: {fileID: 0}
+  lockOnReticleImage: {fileID: 0}
   counterPromptRoot: {fileID: 1943817379}
   counterPromptFill: {fileID: 605524049}
+  waveBannerRoot: {fileID: 0}
+  waveBannerTitleText: {fileID: 0}
+  waveBannerSubtitleText: {fileID: 0}
+  waveBannerDuration: 2.8
   parryReadyColor: {r: 0.18, g: 0.8, b: 0.96, a: 1}
   parryActiveColor: {r: 0.65, g: 0.97, b: 1, a: 1}
   parryCooldownColor: {r: 0.32, g: 0.44, b: 0.54, a: 1}
   counterGoldColor: {r: 1, g: 0.8, b: 0.16, a: 1}
   telegraphOrangeColor: {r: 1, g: 0.36, b: 0.1, a: 1}
+  unparryableRedColor: {r: 1, g: 0.1, b: 0.18, a: 1}
+  postureAmberColor: {r: 0.96, g: 0.62, b: 0.14, a: 1}
+  flaskAvailableColor: {r: 0.28, g: 0.92, b: 0.58, a: 1}
+  flaskEmptyColor: {r: 0.48, g: 0.52, b: 0.58, a: 1}
   ghostDrainSpeed: 0.45
 --- !u!114 &53402334
 MonoBehaviour:
@@ -7063,6 +7088,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 30fc6138442d8864b9f80401fb0bcb1a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyAI
+  statsProfile: {fileID: 0}
   detectionRange: 12
   loseTargetRange: 18
   attackRange: 2.15
@@ -7076,10 +7102,28 @@ MonoBehaviour:
   counterHitStaggerDuration: 0.65
   telegraphIndicator: {fileID: 220488447}
   staggerIndicator: {fileID: 1659184800}
+  canUseUnparryableAttack: 0
+  unparryableChance: 0.4
+  unparryableTelegraphDuration: 0.82
+  unparryableDamageMultiplier: 1.45
+  unparryableIndicator: {fileID: 0}
+  maxPosture: 100
+  postureDamagePerParry: 100
+  postureDamagePerHit: 12
+  postureRegenDelay: 3.5
+  postureRegenRate: 10
+  partialParryRecoilDuration: 0.45
   idleStateName: Idle
+  telegraphNormalStateName: Telegraph_Normal
+  telegraphHeavyStateName: Telegraph_Heavy
   attackStateName: Attack
+  attackHeavyStateName: Attack_Heavy
   impactStateName: Impact
+  parryStaggerStateName: Parry_Stagger
   deathStateName: Death
+  useSharedAttackToken: 1
+  waitTurnCheckInterval: 0.35
+  globalTokenCooldown: 0.65
 --- !u!114 &527341708
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7092,6 +7136,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c82c215c3cf076f44a4e87e497e53920, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyHealth
+  statsProfile: {fileID: 0}
   maxHealth: 100
   hitFlashColor: {r: 1, g: 0.25, b: 0.2, a: 1}
   counterHitFlashColor: {r: 1, g: 0.85, b: 0.15, a: 1}
@@ -8719,6 +8764,16 @@ MonoBehaviour:
   dashWhooshClip: {fileID: 8300000, guid: cf0e6ce9ce56f5947874fd77e6e36e4b, type: 3}
   playerHurtClip: {fileID: 8300000, guid: 12b1f203f2bc5ce4581b4dedf07b1100, type: 3}
   enemyDeathClip: {fileID: 8300000, guid: 32aa369a1a66567489bf8161379b8988, type: 3}
+  unparryableWarnClip: {fileID: 0}
+  postureBreakClip: {fileID: 0}
+  healFlaskClip: {fileID: 0}
+  woodBreakClip: {fileID: 0}
+  ceramicBreakClip: {fileID: 0}
+  flaskPickupClip: {fileID: 0}
+  bowShootClip: {fileID: 0}
+  arrowDeflectClip: {fileID: 0}
+  gateChainsClip: {fileID: 0}
+  waveHornClip: {fileID: 0}
   masterVolume: 0.85
   pitchRandomRange: 0.07
   voicePoolSize: 5
@@ -8737,11 +8792,14 @@ MonoBehaviour:
   parrySparkVfx: {fileID: 73415966}
   hitSparkVfx: {fileID: 462102067}
   playerHurtVfx: {fileID: 1911829003}
+  healVfx: {fileID: 0}
+  healGroundWaveVfx: {fileID: 0}
   normalHitParticles: 16
   heavyHitParticles: 28
   parryParticles: 38
   riposteParticles: 44
   playerHurtParticles: 18
+  healParticles: 26
   katanaTrail: {fileID: 466650251}
   normalTrailStart: {r: 1, g: 0.92, b: 0.88, a: 0.9}
   normalTrailEnd: {r: 0.85, g: 0.14, b: 0.18, a: 0}
@@ -12159,6 +12217,9 @@ MonoBehaviour:
   dashDuration: 0.18
   dashCooldown: 0.8
   dashTrail: {fileID: 584085980}
+  dashStateName: Katana_Dash
+  dashAnimBlendDuration: 0.03
+  locomotionDampTime: 0.07
 --- !u!114 &1342602490
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12174,28 +12235,28 @@ MonoBehaviour:
   weaponHitbox: {fileID: 1372284649}
   kickHitbox: {fileID: 1937161053}
   comboAttacks:
-  - stateName: Great Sword Slash
+  - stateName: Katana_Slash_1
     damage: 20
-    lungeSpeed: 4.5
+    lungeSpeed: 4.6
     lungeDuration: 0.16
-    transitionDuration: 0.06
+    transitionDuration: 0.05
     hitboxType: 0
-  - stateName: Great Sword Slash2
-    damage: 25
-    lungeSpeed: 5.5
-    lungeDuration: 0.18
-    transitionDuration: 0.08
+  - stateName: Katana_Slash_2
+    damage: 26
+    lungeSpeed: 5.4
+    lungeDuration: 0.17
+    transitionDuration: 0.05
     hitboxType: 0
-  - stateName: Great Sword Kick
-    damage: 35
-    lungeSpeed: 6.5
-    lungeDuration: 0.2
-    transitionDuration: 0.08
-    hitboxType: 1
+  - stateName: Katana_Slash_3
+    damage: 38
+    lungeSpeed: 6.8
+    lungeDuration: 0.22
+    transitionDuration: 0.05
+    hitboxType: 0
   counterAttack:
-    stateName: Great Sword Slash2
-    damage: 45
-    lungeSpeed: 9
+    stateName: Katana_Riposte
+    damage: 50
+    lungeSpeed: 9.2
     lungeDuration: 0.22
     transitionDuration: 0.04
     hitboxType: 0
@@ -12218,6 +12279,9 @@ MonoBehaviour:
   resetOnZeroInGym: 0
   hitFlashColor: {r: 1, g: 0.2, b: 0.2, a: 1}
   flashDuration: 0.14
+  hitReactStateName: Katana_HitReact
+  hitReactLayerIndex: 1
+  hitReactBlendDuration: 0.03
 --- !u!114 &1342602492
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12240,8 +12304,10 @@ MonoBehaviour:
   parryStaggerDuration: 2.2
   counterWindowDuration: 1.8
   parryStateName: Great Sword Blocking
-  parryBlendDuration: 0.05
-  parrySuccessAnimHold: 0.16
+  parryDeflectStateName: Katana_Parry_Deflect
+  parryBlendDuration: 0.04
+  parryDeflectBlendDuration: 0.03
+  parrySuccessAnimHold: 0.28
   parryExitStateName: Great Sword Idle
   parryExitBlendDuration: 0.1
   parryStanceTint: {r: 0.3, g: 0.88, b: 1, a: 1}
@@ -12366,19 +12432,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 50668ea2a6df79840b297938c376ea2b, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.7071068
+      value: -0.0009723205
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 50668ea2a6df79840b297938c376ea2b, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0.7071068
+      value: -0.0009723205
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 50668ea2a6df79840b297938c376ea2b, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0
+      value: -0.7071062
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 50668ea2a6df79840b297938c376ea2b, type: 3}
       propertyPath: m_LocalRotation.z
-      value: 0
+      value: 0.7071061
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 50668ea2a6df79840b297938c376ea2b, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
@@ -13890,6 +13956,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GameStateManager
   hitstopController: {fileID: 803778470}
   cameraInputController: {fileID: 1009996473}
+  screenFader: {fileID: 0}
+  mainMenuSceneName: MainMenu
   victoryScreenDelay: 1
   defeatScreenDelay: 0.65
 --- !u!4 &1707058335

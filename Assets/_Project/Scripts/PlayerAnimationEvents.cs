@@ -7,10 +7,12 @@ using UnityEngine;
 public class PlayerAnimationEvents : MonoBehaviour
 {
     private PlayerCombat playerCombat;
+    private PlayerHealing playerHealing;
 
     private void Awake()
     {
         playerCombat = GetComponentInParent<PlayerCombat>();
+        playerHealing = GetComponentInParent<PlayerHealing>();
 
         if (playerCombat == null)
         {
@@ -20,21 +22,37 @@ public class PlayerAnimationEvents : MonoBehaviour
 
     public void AE_EnableHitbox()
     {
-        playerCombat?.OnEnableHitboxEvent();
+        if (playerCombat != null)
+            playerCombat.OnEnableHitboxEvent();
     }
 
     public void AE_DisableHitbox()
     {
-        playerCombat?.OnDisableHitboxEvent();
+        if (playerCombat != null)
+            playerCombat.OnDisableHitboxEvent();
     }
 
     public void AE_OpenComboWindow()
     {
-        playerCombat?.OnOpenComboWindowEvent();
+        if (playerCombat != null)
+            playerCombat.OnOpenComboWindowEvent();
     }
 
     public void AE_AttackEnd()
     {
-        playerCombat?.OnAttackEndEvent();
+        if (playerCombat != null)
+            playerCombat.OnAttackEndEvent();
+    }
+
+    public void AE_HealImpact()
+    {
+        if (playerHealing != null)
+            playerHealing.OnHealImpactEvent();
+    }
+
+    public void AE_HealEnd()
+    {
+        if (playerHealing != null)
+            playerHealing.OnHealEndEvent();
     }
 }

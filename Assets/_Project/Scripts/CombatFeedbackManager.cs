@@ -285,6 +285,9 @@ public class CombatFeedbackManager : MonoBehaviour
 
         if (audioController != null)
             audioController.PlayHealFlask();
+
+        // Micro-sacudida seca al estrellar el frasco contra las losas de piedra
+        TriggerDirectionalShake(pos, Vector3.down, 0.20f);
     }
 
     private void HandleUnparryableWarning()

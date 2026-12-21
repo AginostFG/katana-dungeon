@@ -18,7 +18,7 @@ MonoBehaviour:
   moveSpeed: 3.6
   detectionRange: 13.5
   loseTargetRange: 22
-  attackRange: 2.15
+  attackRange: 1.9
   attackDamage: 18
   telegraphDuration: 0.55
   recoverDuration: 0.85

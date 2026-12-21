@@ -129,6 +129,9 @@ MonoBehaviour:
   hitStaggerDuration: 0.42
   counterHitStaggerDuration: 0.9
   telegraphIndicator: {fileID: 2070285251602036511}
+  idleStateName: Idle
+  aimDrawStateName: Archer_Aim_Draw
+  shootReleaseStateName: Archer_Shoot_Release
   attackStateName: Attack
   impactStateName: Impact
   deathStateName: Death
@@ -246,8 +249,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4049854338906574669}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.49733946, y: 0.49733785, z: -0.50264734, w: 0.50264716}
-  m_LocalPosition: {x: 0.04499776, y: 0.00000008940697, z: 0.00047775081}
+  m_LocalRotation: {x: -0.7070968, y: -0.0037537268, z: -0.0037537676, w: 0.7070969}
+  m_LocalPosition: {x: 0.00000011575291, y: 0.060000062, z: 0.000000037487723}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -340,7 +343,7 @@ PrefabInstance:
     - target: {fileID: 5866666021909216657, guid: 18743c07fe87e7742a4f2981921504bb, type: 3}
       propertyPath: m_Controller
       value: 
-      objectReference: {fileID: 9100000, guid: 9c6cba4d6ea4a72479b808db586db4d8, type: 2}
+      objectReference: {fileID: 9100000, guid: 29626a3fad14d4642a97bac8805716da, type: 2}
     - target: {fileID: 5866666021909216657, guid: 18743c07fe87e7742a4f2981921504bb, type: 3}
       propertyPath: m_ApplyRootMotion
       value: 0
@@ -417,19 +420,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 370b6f683223084478af8b76156dd948, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 1
+      value: 0.7071068
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 370b6f683223084478af8b76156dd948, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0
+      value: -0.7071068
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 370b6f683223084478af8b76156dd948, type: 3}
       propertyPath: m_LocalRotation.y
-      value: 0
+      value: 1.537219e-10
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 370b6f683223084478af8b76156dd948, type: 3}
       propertyPath: m_LocalRotation.z
-      value: 0
+      value: 1.537219e-10
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 370b6f683223084478af8b76156dd948, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
